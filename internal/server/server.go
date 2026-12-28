@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mostafa-re/mdserve/internal/ansi"
@@ -46,6 +47,7 @@ type Server struct {
 	opts    Options
 	exclude []string // validated, lowercased copy of opts.Exclude (empty dropped)
 	page    string   // pageHTML with the per-server sentinels substituted
+	warned  sync.Map // relpaths of unreadable symlinks already reported
 }
 
 // NewServer constructs a Server rooted at opts.Dir.
@@ -234,9 +236,22 @@ func (s *Server) openPath(rel string) (*os.File, os.FileInfo, error) {
 			return nil, nil, fs.ErrNotExist
 		}
 	}
-	f, err := os.OpenInRoot(s.docDir, filepath.FromSlash(clean))
+	name := filepath.FromSlash(clean)
+	f, err := os.OpenInRoot(s.docDir, name)
 	if err != nil {
-		return nil, nil, err
+		// os.Root refuses every absolute symlink, even one pointing back inside
+		// the root. Resolve it and retry; the retry is still confined to the root.
+		root, rootErr := filepath.EvalSymlinks(s.docDir)
+		target, targetErr := filepath.EvalSymlinks(filepath.Join(s.docDir, name))
+		if rootErr != nil || targetErr != nil {
+			return nil, nil, err
+		}
+		if name, err = filepath.Rel(root, target); err != nil {
+			return nil, nil, err
+		}
+		if f, err = os.OpenInRoot(s.docDir, name); err != nil {
+			return nil, nil, err
+		}
 	}
 	info, err := f.Stat()
 	if err != nil || (!info.IsDir() && !info.Mode().IsRegular()) {
@@ -244,6 +259,27 @@ func (s *Server) openPath(rel string) (*os.File, os.FileInfo, error) {
 		return nil, nil, fs.ErrNotExist
 	}
 	return f, info, nil
+}
+
+// fileInfo stats a directory entry, following a symlink to its target. It
+// reports false for a symlink that can't be served (it leaves docDir, dangles,
+// or points at a directory), noting each one once on stderr.
+func (s *Server) fileInfo(d fs.DirEntry, rel string) (fs.FileInfo, bool) {
+	if d.Type()&fs.ModeSymlink == 0 {
+		info, err := d.Info()
+		return info, err == nil
+	}
+	f, info, err := s.openPath(rel)
+	if err == nil {
+		defer f.Close()
+		if !info.IsDir() {
+			return info, true
+		}
+	}
+	if _, seen := s.warned.LoadOrStore(rel, true); !seen {
+		fmt.Fprintf(os.Stderr, "mdserve: skipping symlink %s (target is missing, a directory, or outside %s)\n", rel, s.docDir)
+	}
+	return nil, false
 }
 
 // apiNode is one entry in the /api/tree JSON: a directory (with Children) or a
@@ -297,10 +333,11 @@ func (s *Server) buildAPITree(absDir, rel string) []apiNode {
 		if s.isExcluded(fileRel) {
 			continue
 		}
-		var mt float64
-		if info, err := f.Info(); err == nil {
-			mt = float64(info.ModTime().UnixNano()) / 1e9
+		info, ok := s.fileInfo(f, fileRel)
+		if !ok {
+			continue
 		}
+		mt := float64(info.ModTime().UnixNano()) / 1e9
 		out = append(out, apiNode{Type: "file", Name: f.Name(), Relpath: fileRel, Mtime: mt})
 	}
 	return out
@@ -348,11 +385,6 @@ var htmlEsc = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 // outDir, and copies the embedded vendor bundle alongside, so the result is a
 // fully-offline static site. Used by `mdserve build`.
 func (s *Server) BuildStatic(outDir string) error {
-	root, err := os.OpenRoot(s.docDir)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return err
 	}
@@ -369,7 +401,12 @@ func (s *Server) BuildStatic(outDir string) error {
 	}
 	sort.Strings(rels)
 	for _, rel := range rels {
-		raw, err := root.ReadFile(filepath.FromSlash(rel))
+		f, _, err := s.openPath(rel)
+		if err != nil {
+			return err
+		}
+		raw, err := io.ReadAll(f)
+		f.Close()
 		if err != nil {
 			return err
 		}
@@ -395,7 +432,8 @@ func (s *Server) BuildStatic(outDir string) error {
 
 // copyAssets mirrors every non-Markdown file under docDir into outDir (same
 // relative paths), so images and other assets referenced by the docs resolve in
-// the static site. Hidden dirs and the build output (_site) are skipped.
+// the static site. Hidden dirs, the build output (_site), and symlinks that
+// can't be served are skipped.
 func (s *Server) copyAssets(outDir string) error {
 	return filepath.WalkDir(s.docDir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -419,6 +457,9 @@ func (s *Server) copyAssets(outDir string) error {
 			return nil
 		}
 		if s.isExcluded(slashRel) {
+			return nil
+		}
+		if _, ok := s.fileInfo(d, slashRel); !ok {
 			return nil
 		}
 		dst := filepath.Join(outDir, rel)

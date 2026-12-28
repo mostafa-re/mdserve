@@ -4,6 +4,26 @@
 // at /vendor/. Keeping it all here lets the binary stay fully offline.
 package web
 
+// alertCSS styles GitHub alerts (> [!NOTE] …) in both the live reader and the
+// static build. Icons are Material Symbols, masked so they take the alert color.
+const alertCSS = `#page .markdown-alert{margin:1.2em 0;padding:.5em 1.1em;border-inline-start:4px solid var(--alert)}
+#page .markdown-alert>:last-child{margin-bottom:0}
+#page .markdown-alert-title+*{margin-top:0}
+#page .markdown-alert-title{display:flex;align-items:center;gap:.45em;margin:0 0 .35em;color:var(--alert);
+  font-weight:600;font-family:-apple-system,"Segoe UI",sans-serif}
+#page .markdown-alert-title::before{content:"";flex:none;width:1.2em;height:1.2em;background:currentColor;
+  -webkit-mask:var(--alert-icon) center/contain no-repeat;mask:var(--alert-icon) center/contain no-repeat}
+.markdown-alert-note{--alert:#0969da;--alert-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M453-280h60v-240h-60v240Zm26.98-314q14.02 0 23.52-9.2T513-626q0-14.45-9.48-24.22-9.48-9.78-23.5-9.78t-23.52 9.78Q447-640.45 447-626q0 13.6 9.48 22.8 9.48 9.2 23.5 9.2Zm.29 514q-82.74 0-155.5-31.5Q252-143 197.5-197.5t-86-127.34Q80-397.68 80-480.5t31.5-155.66Q143-709 197.5-763t127.34-85.5Q397.68-880 480.5-880t155.66 31.5Q709-817 763-763t85.5 127Q880-563 880-480.27q0 82.74-31.5 155.5Q817-252 763-197.68q-54 54.31-127 86Q563-80 480.27-80Z'/%3E%3C/svg%3E")}
+[data-theme="dark"] .markdown-alert-note{--alert:#2f81f7}
+.markdown-alert-tip{--alert:#1a7f37;--alert-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M480-80q-34 0-57.5-23.5T399-161h162q0 34-23.5 57.5T480-80ZM318-223v-60h324v60H318Zm5-121q-66-43-104.5-107.5T180-597q0-122 89-211t211-89q122 0 211 89t89 211q0 81-38 145.5T637-344H323Z'/%3E%3C/svg%3E")}
+[data-theme="dark"] .markdown-alert-tip{--alert:#3fb950}
+.markdown-alert-important{--alert:#8250df;--alert-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M80-80v-740q0-24 18-42t42-18h680q24 0 42 18t18 42v520q0 24-18 42t-42 18H240L80-80Zm399.98-287q14.02 0 23.52-9.48t9.5-23.5q0-14.02-9.48-23.52t-23.5-9.5q-14.02 0-23.52 9.48t-9.5 23.5q0 14.02 9.48 23.52t23.5 9.5ZM450-509h60v-251h-60v251Z'/%3E%3C/svg%3E")}
+[data-theme="dark"] .markdown-alert-important{--alert:#a371f7}
+.markdown-alert-warning{--alert:#9a6700;--alert-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='m40-120 440-760 440 760H40Zm444.18-117q12.82 0 21.32-8.68 8.5-8.67 8.5-21.5 0-12.82-8.68-21.32-8.67-8.5-21.5-8.5-12.82 0-21.32 8.68-8.5 8.67-8.5 21.5 0 12.82 8.68 21.32 8.67 8.5 21.5 8.5ZM454-348h60v-224h-60v224Z'/%3E%3C/svg%3E")}
+[data-theme="dark"] .markdown-alert-warning{--alert:#d29922}
+.markdown-alert-caution{--alert:#cf222e;--alert-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M480-281q14 0 24.5-10.5T515-316q0-14-10.5-24.5T480-351q-14 0-24.5 10.5T445-316q0 14 10.5 24.5T480-281Zm-30-144h60v-263h-60v263ZM330-120 120-330v-300l210-210h300l210 210v300L630-120H330Z'/%3E%3C/svg%3E")}
+[data-theme="dark"] .markdown-alert-caution{--alert:#f85149}`
+
 // PageHTML is the single-page reader shell, ported from the standalone Python
 // md_reader.py and adapted for mdserve. It renders Markdown client-side with the
 // embedded vendor bundle (marked + highlight.js + mermaid + KaTeX, all under
@@ -207,6 +227,7 @@ body[data-font="sans"]{--read-font:"Noto Sans Arabic",-apple-system,BlinkMacSyst
 #page blockquote{margin:1.2em 0;padding:.5em 1.1em;border-left:4px solid var(--accent-soft);
   background:rgba(0,0,0,.03);color:var(--muted);border-radius:0 8px 8px 0}
 [data-theme="dark"] #page blockquote{background:rgba(255,255,255,.04)}
+` + alertCSS + `
 #page hr{border:none;border-top:1px solid var(--border);margin:2em 0}
 #page img{max-width:100%;border-radius:8px;display:block;margin:1em auto}
 #page code{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.86em;
@@ -401,9 +422,22 @@ function mathWalk(root, fn){
 function tagDir(root){
   root.querySelectorAll("p,li,h1,h2,h3,h4,h5,h6,blockquote,td,th,dt,dd,figcaption,summary")
       .forEach(el=>el.setAttribute("dir","auto"));
+  // an alert's English title must not decide its side: follow the first body block
+  root.querySelectorAll(".markdown-alert>.markdown-alert-title+*").forEach(el=>{
+    el.parentElement.dir = el.previousElementSibling.dir = getComputedStyle(el).direction; });
 }
 
 marked.setOptions({ gfm:true, breaks:false, headerIds:false, mangle:false });
+// GitHub alerts: a quote whose first line is only [!NOTE] (or TIP, …), with
+// content after it. Same markup as internal/markdown emits for the static build.
+marked.use({ renderer:{ blockquote(html){
+  const m = /^<p>\[!(note|tip|important|warning|caution)\][ \t]*(\n|<br>|<\/p>\s*(?=\S))/i.exec(html);
+  if(!m) return false;
+  const kind = m[1].toLowerCase();
+  return '<div class="markdown-alert markdown-alert-'+kind+'">\n<p class="markdown-alert-title">'
+    + kind[0].toUpperCase()+kind.slice(1)+'</p>\n'
+    + (m[2].startsWith("</p>") ? "" : "<p>") + html.slice(m[0].length) + '</div>\n';
+}}});
 
 /* ---------- file tree ---------- */
 async function loadTree(){
@@ -607,8 +641,12 @@ function enhance(relpath){
           return;
         }
         a.setAttribute("href", fileURL(local.path)+local.hash);
-      } else if(!/^(https?:|mailto:|tel:|\/\/)/i.test(href)){
-        a.removeAttribute("href");
+      } else {
+        // keep app links (vscode:, obsidian:, …); drop schemes that run or embed
+        // content. URL() sees through the whitespace and case tricks browsers accept.
+        let scheme = "";
+        try{ scheme = new URL(href, location.href).protocol; }catch(e){}
+        if(/^(javascript:|data:|vbscript:|file:|)$/.test(scheme)) a.removeAttribute("href");
       }
       a.target="_blank"; a.rel="noopener noreferrer";
     }
@@ -1079,6 +1117,7 @@ body{margin:0;background:#edece6;color:var(--ink);
 #page th,#page td{border:1px solid var(--border);padding:8px 13px;text-align:start}
 #page th{background:var(--code-bg)}
 #page blockquote{margin:1.2em 0;padding:.5em 1.1em;border-left:4px solid var(--accent-soft);color:var(--muted)}
+` + alertCSS + `
 #page img{max-width:100%}
 #page .mermaid{text-align:center}
 </style>
@@ -1116,6 +1155,8 @@ try{ (function(){
 })(); }catch(e){}
 // dir="auto" per block so Arabic/Persian read right-to-left (code stays LTR via CSS)
 document.querySelectorAll("#page p,#page li,#page h1,#page h2,#page h3,#page h4,#page h5,#page h6,#page blockquote,#page td,#page th,#page dt,#page dd,#page figcaption,#page summary").forEach(function(el){el.setAttribute("dir","auto");});
+document.querySelectorAll("#page .markdown-alert>.markdown-alert-title+*").forEach(function(el){
+  el.parentElement.dir=el.previousElementSibling.dir=getComputedStyle(el).direction;});
 </script>
 </body>
 </html>`

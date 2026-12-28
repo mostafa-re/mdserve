@@ -202,19 +202,62 @@ func TestSymlinksCannotEscapeRoot(t *testing.T) {
 	}
 }
 
-func TestBuildRejectsOutsideSymlinks(t *testing.T) {
-	for _, name := range []string{"leak.md", "leak.txt"} {
-		t.Run(name, func(t *testing.T) {
-			srv, dir := newTestServer(t)
-			outside := filepath.Join(t.TempDir(), "secret")
-			mustWrite(t, outside, "outside secret")
-			if err := os.Symlink(outside, filepath.Join(dir, name)); err != nil {
-				t.Skipf("symlinks unavailable: %v", err)
-			}
-			if err := srv.BuildStatic(t.TempDir()); err == nil {
-				t.Fatal("build must reject symlinks outside its root")
-			}
-		})
+// symlinkTree adds, to the standard test tree, symlinks that leave the root
+// (unreadable) and an absolute one that stays inside it (readable).
+func symlinkTree(t *testing.T) *Server {
+	t.Helper()
+	srv, dir := newTestServer(t)
+	outside := t.TempDir()
+	mustWrite(t, filepath.Join(outside, "secret.md"), "outside secret")
+	for name, target := range map[string]string{
+		"leak.md":     filepath.Join(outside, "secret.md"),
+		"leak.txt":    filepath.Join(outside, "secret.md"),
+		"leakdir":     outside,
+		"dangling.md": filepath.Join(dir, "nope.md"),
+		"inside.md":   filepath.Join(dir, "guide", "intro.md"),
+	} {
+		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+	}
+	return srv
+}
+
+func TestAbsoluteSymlinkInsideRootServed(t *testing.T) {
+	srv := symlinkTree(t)
+	for _, target := range []string{"/raw?path=inside.md", "/file?path=inside.md", "/inside.md"} {
+		if rec := get(t, srv, target); rec.Code != http.StatusOK {
+			t.Errorf("%s: status %d, want 200", target, rec.Code)
+		}
+	}
+}
+
+func TestUnreadableSymlinksNotListed(t *testing.T) {
+	srv := symlinkTree(t)
+	for _, target := range []string{"/api/tree", "/api/poll"} {
+		body := get(t, srv, target).Body.String()
+		if !strings.Contains(body, "inside.md") {
+			t.Errorf("%s omits a readable symlink: %s", target, body)
+		}
+		if strings.Contains(body, "leak") || strings.Contains(body, "dangling") {
+			t.Errorf("%s lists an unreadable symlink: %s", target, body)
+		}
+	}
+}
+
+func TestBuildSkipsUnreadableSymlinks(t *testing.T) {
+	srv := symlinkTree(t)
+	out := t.TempDir()
+	if err := srv.BuildStatic(out); err != nil {
+		t.Fatalf("build must skip unreadable symlinks, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "inside.md.html")); err != nil {
+		t.Errorf("symlink inside the root was not built: %v", err)
+	}
+	for _, name := range []string{"leak.md.html", "leak.txt", "leakdir", "dangling.md.html"} {
+		if _, err := os.Lstat(filepath.Join(out, name)); err == nil {
+			t.Errorf("build emitted %s", name)
+		}
 	}
 }
 

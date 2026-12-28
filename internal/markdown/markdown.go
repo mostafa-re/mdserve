@@ -5,7 +5,7 @@
 //
 // Supported: ATX & setext headings (with auto IDs), paragraphs, GFM tables,
 // fenced & indented code, ordered/unordered/nested/task lists, blockquotes,
-// thematic breaks, links (inline + reference), images, autolinks (angle and
+// GitHub alerts (`> [!NOTE]`), thematic breaks, links (inline + reference), images, autolinks (angle and
 // bare URLs/emails), emphasis/strong/strikethrough, inline code, hard line
 // breaks, backslash escapes, and pass-through of raw block & inline HTML. Math
 // (`$…$`, `$$…$$`) is left as text for KaTeX to render in the browser, matching
@@ -54,6 +54,7 @@ var (
 	reULMarker  = regexp.MustCompile(`^( *)([-*+])([ \t]+)(.*)$`)
 	reRefDef    = regexp.MustCompile(`^ {0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]+)>?(?:[ \t]+(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|\(((?:[^)\\]|\\.)*)\)))?[ \t]*$`)
 	reTableSep  = regexp.MustCompile(`^ {0,3}\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$`)
+	reAlert     = regexp.MustCompile(`(?i)^ {0,3}\[!(note|tip|important|warning|caution)\][ \t]*$`)
 	reEntity    = regexp.MustCompile(`^&(#[0-9]{1,8}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});`)
 	reStripImg  = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
 	reStripLink = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
@@ -305,12 +306,22 @@ func (r *renderer) blockquote(lines []string, i int) int {
 		}
 		break
 	}
-	r.b.WriteString("<blockquote>\n")
+	open, end := "<blockquote>\n", "</blockquote>\n"
+	// GitHub alert: a marker alone on the first line, with content after it.
+	// Class names match GitHub's; internal/web styles them.
+	if m := reAlert.FindStringSubmatch(inner[0]); m != nil && strings.TrimSpace(strings.Join(inner[1:], "")) != "" {
+		kind := strings.ToLower(m[1])
+		open = `<div class="markdown-alert markdown-alert-` + kind + `">` + "\n" +
+			`<p class="markdown-alert-title">` + strings.ToUpper(kind[:1]) + kind[1:] + "</p>\n"
+		end = "</div>\n"
+		inner = inner[1:]
+	}
+	r.b.WriteString(open)
 	savedTight := r.tight
 	r.tight = false // blockquote paragraphs are always wrapped
 	r.blocks(inner)
 	r.tight = savedTight
-	r.b.WriteString("</blockquote>\n")
+	r.b.WriteString(end)
 	return i
 }
 

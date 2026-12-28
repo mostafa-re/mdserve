@@ -57,7 +57,7 @@ network.
 - **Static build** — `mdserve build` renders a self-contained, offline HTML
   tree (the vendor bundle is copied alongside).
 - Path-traversal-safe; renders `.md` and serves local assets under the configured
-  root. Symlinks that escape that root are rejected.
+  root. Symlinks that point outside that root are hidden, and skipped by `build`.
 
 ## Rich content, rendered offline
 
@@ -69,6 +69,8 @@ Docs render from the embedded vendor bundle — no CDN, no network, no build ste
 - **KaTeX math** — inline `$…$` and display `$$…$$`. Prices like `$100` stay as
   text, so finance/crypto docs aren't mangled into math.
 - **GFM** — tables, task lists, strikethrough, and autolinks.
+- **GitHub alerts** — `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` and
+  `[!CAUTION]` render as colored callouts, in the live reader and static build.
 - **Right-to-left** — any RTL script (Arabic, Persian, Hebrew, …) flips to RTL
   automatically; each block picks its own direction, so LTR and RTL can mix in
   one doc, and the file tree, outline, and breadcrumb follow suit. Arabic &
@@ -198,6 +200,7 @@ doc-build:  ## Render docs/ to docs/_site/
 	@mdserve build --dir docs --out docs/_site
 ```
 
+> [!WARNING]
 > **Local docs only.** mdserve has no auth and renders raw repo Markdown; it
 > binds for local browsing. Never run it as a public/deployed service.
 

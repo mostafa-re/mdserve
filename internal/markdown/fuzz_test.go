@@ -11,7 +11,7 @@ func FuzzRender(f *testing.F) {
 	for _, s := range []string{
 		"# h", "*a*", "**a**", "***a***", "_a_b_", "~~x~~", "`c`",
 		"[t](u)", "![a](u)", "<http://x>", "www.x.com", "- a\n- b",
-		"1. a\n  2. b", "> q", "| a |\n|---|\n| 1 |", "```go\nx\n```",
+		"1. a\n  2. b", "> q", "> [!NOTE]\n> x", "| a |\n|---|\n| 1 |", "```go\nx\n```",
 		"a\x00b", "a\x01b", "## ##", "# T {#a\"x}", "$x$",
 	} {
 		f.Add(s)

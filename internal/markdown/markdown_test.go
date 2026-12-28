@@ -109,6 +109,26 @@ func TestBlockquote(t *testing.T) {
 	contains(t, "> a\n> b", "<p>a\nb</p>")
 }
 
+func TestAlerts(t *testing.T) {
+	for _, kind := range []string{"Note", "Tip", "Important", "Warning", "Caution"} {
+		low := strings.ToLower(kind)
+		contains(t, "> [!"+strings.ToUpper(kind)+"]\n> Some *text*.",
+			`<div class="markdown-alert markdown-alert-`+low+`">`,
+			`<p class="markdown-alert-title">`+kind+`</p>`,
+			"<p>Some <em>text</em>.</p>\n</div>")
+	}
+	contains(t, "> [!note]  \n>\n> - a\n> - b", `markdown-alert-note`, "<li>a</li>")
+	absent(t, "> [!NOTE]\n> x", "<blockquote>", "[!NOTE]")
+}
+
+// Anything GitHub leaves as a plain quote must stay one.
+func TestNotAlerts(t *testing.T) {
+	for _, src := range []string{"> [!NOTE]", "> [!NOTE]\n>", "> [!NOTE] same line", "> [!OTHER]\n> x", "> text\n> [!NOTE]\n> x"} {
+		contains(t, src, "<blockquote>")
+		absent(t, src, "markdown-alert")
+	}
+}
+
 func TestThematicBreak(t *testing.T) {
 	contains(t, "a\n\n---\n\nb", "<hr>")
 	contains(t, "***", "<hr>")

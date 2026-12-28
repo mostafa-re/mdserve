@@ -10,7 +10,8 @@ import (
 // under docDir. The browser polls /api/poll and compares this map to detect
 // added/removed/changed files and live-reload — an mtime poll (vs fsnotify)
 // keeps the tool dependency-free and identical on every OS; the doc tree is
-// small. Hidden dirs and the static-build output (_site) are skipped.
+// small. Hidden dirs, the static-build output (_site), and symlinks that can't
+// be served are skipped.
 func (s *Server) flattenMtimes() map[string]float64 {
 	out := map[string]float64{}
 	_ = filepath.WalkDir(s.docDir, func(p string, d fs.DirEntry, err error) error {
@@ -35,11 +36,12 @@ func (s *Server) flattenMtimes() map[string]float64 {
 		if e != nil {
 			return nil
 		}
-		if s.isExcluded(filepath.ToSlash(rel)) {
+		rel = filepath.ToSlash(rel)
+		if s.isExcluded(rel) {
 			return nil
 		}
-		if info, e := d.Info(); e == nil {
-			out[filepath.ToSlash(rel)] = float64(info.ModTime().UnixNano()) / 1e9
+		if info, ok := s.fileInfo(d, rel); ok {
+			out[rel] = float64(info.ModTime().UnixNano()) / 1e9
 		}
 		return nil
 	})
