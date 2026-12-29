@@ -5,6 +5,7 @@ package server
 
 import (
 	"bufio"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -142,8 +143,7 @@ func (s *Server) isExcluded(rel string) bool {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch p := r.URL.Path; {
 	case p == "/" || p == "/index.html":
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(w, s.page)
+		s.servePage(w)
 	case p == "/favicon.svg" || p == "/favicon.ico":
 		w.Header().Set("Content-Type", "image/svg+xml")
 		w.Header().Set("Cache-Control", "public, max-age=86400")
@@ -170,12 +170,31 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		defer f.Close()
 		if info.IsDir() || strings.EqualFold(path.Ext(p), ".md") {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = io.WriteString(w, s.page)
+			s.servePage(w)
 		} else {
-			http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+			serveAsset(w, r, f, info)
 		}
 	}
+}
+
+// servePage writes the reader shell. Its CSP lets only the shell's own scripts
+// run, so JavaScript inside a Markdown file (raw HTML) stays inert: a doc from
+// someone else's repo can't read the other docs.
+func (s *Server) servePage(w http.ResponseWriter) {
+	nonce := rand.Text()
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", "script-src 'nonce-"+nonce+"'; object-src 'none'; base-uri 'none'")
+	_, _ = io.WriteString(w, strings.ReplaceAll(s.page, "__NONCE__", nonce))
+}
+
+// serveAsset writes a non-Markdown file. Opened directly, an HTML or SVG file
+// would run its scripts as the reader's origin, so it gets a sandbox of its own.
+// Browsers refuse to show a sandboxed PDF, and a PDF can't script the page.
+func serveAsset(w http.ResponseWriter, r *http.Request, f *os.File, info os.FileInfo) {
+	if !strings.EqualFold(path.Ext(info.Name()), ".pdf") {
+		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-popups allow-forms allow-modals allow-downloads")
+	}
+	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -227,7 +246,7 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+	serveAsset(w, r, f, info)
 }
 
 // openPath confines reads to docDir, including symlinks and concurrent changes

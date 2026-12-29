@@ -45,7 +45,7 @@ const PageHTML = `<!doctype html>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232f81f7'/%3E%3Cpath d='M9 11h14M9 16h14M9 21h9' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link id="hljs-theme" rel="stylesheet" href="/vendor/hljs-dark.css">
 <link rel="stylesheet" href="/vendor/katex.min.css">
-<script>window.MDSERVE={reload:__RELOAD__,defaultDoc:__DEFAULT__};</script>
+<script nonce="__NONCE__">window.MDSERVE={reload:__RELOAD__,defaultDoc:__DEFAULT__};</script>
 <style>
 :root{
   --speed:.18s;
@@ -370,12 +370,12 @@ mark.find.cur{background:#ff9f43;color:#000;box-shadow:0 0 0 2px #e07b1e}
   <div id="toc"></div>
 </aside>
 
-<script src="/vendor/marked.min.js"></script>
-<script src="/vendor/highlight.min.js"></script>
-<script src="/vendor/mermaid.min.js"></script>
-<script src="/vendor/katex.min.js"></script>
-<script src="/vendor/auto-render.min.js"></script>
-<script>
+<script nonce="__NONCE__" src="/vendor/marked.min.js"></script>
+<script nonce="__NONCE__" src="/vendor/highlight.min.js"></script>
+<script nonce="__NONCE__" src="/vendor/mermaid.min.js"></script>
+<script nonce="__NONCE__" src="/vendor/katex.min.js"></script>
+<script nonce="__NONCE__" src="/vendor/auto-render.min.js"></script>
+<script nonce="__NONCE__">
 "use strict";
 const $ = s => document.querySelector(s);
 const page = $("#page"), viewport = $("#viewport"), toc = $("#toc"), canvas = $("#canvas");
