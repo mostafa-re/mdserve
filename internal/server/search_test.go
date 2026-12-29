@@ -142,3 +142,15 @@ func TestBuildIsTheReader(t *testing.T) {
 		}
 	}
 }
+
+// A mistyped doc URL gets the reader, which explains the problem.
+func TestMissingDocGetsReader(t *testing.T) {
+	srv, _ := newTestServer(t)
+	rec := get(t, srv, "/guide/nope.md")
+	if rec.Code != 404 || !strings.Contains(rec.Body.String(), `id="viewport"`) {
+		t.Errorf("status %d, body %.80q", rec.Code, rec.Body.String())
+	}
+	if rec := get(t, srv, "/nope.png"); rec.Code != 404 || strings.Contains(rec.Body.String(), "<html") {
+		t.Errorf("a missing asset should be a plain 404, got %d %.80q", rec.Code, rec.Body.String())
+	}
+}

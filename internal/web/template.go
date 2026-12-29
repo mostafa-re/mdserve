@@ -283,9 +283,19 @@ body[data-font="sans"]{--read-font:"Noto Sans Arabic",-apple-system,BlinkMacSyst
   font-size:16px; line-height:1.68; transform-origin:0 0;
   overflow-wrap:break-word;
 }
-#empty{max-width:620px;margin:14vh auto;text-align:center;color:var(--muted);font-family:-apple-system,sans-serif}
-#empty h2{font-size:20px;color:var(--ink);margin:0 0 8px}
-#empty code{background:var(--code-bg);padding:2px 7px;border-radius:6px}
+/* shown instead of a doc: nothing to read, or it could not be loaded */
+#empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:start;
+  text-align:left;padding:24px 24px 9vh;color:var(--muted);font-size:14.5px;line-height:1.6;overflow-wrap:anywhere}
+#empty .badge{width:78px;height:78px;border-radius:24px;display:grid;place-items:center;margin-bottom:20px;
+  background:var(--code-bg);border:1px solid var(--border);color:var(--sel-strong)}
+#empty .badge svg{width:40px;height:40px}
+#empty h2{max-width:440px;font-size:21px;line-height:1.3;color:var(--ink);margin:0 0 8px}
+#empty p{max-width:440px;margin:0 0 6px}
+#empty .hint{font-size:13px;color:var(--faint)}
+#empty button{margin-top:18px;height:36px;padding:0 18px;border:none;border-radius:9px;background:var(--sel-strong);
+  color:#fff;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+#empty button:hover{filter:brightness(1.1)}
+#empty button:focus-visible{outline:2px solid var(--sel-strong);outline-offset:3px}
 
 /* ---- markdown content styling ---- */
 #page h1,#page h2,#page h3,#page h4{line-height:1.25;font-weight:700;
@@ -414,7 +424,7 @@ const ReaderJS = `"use strict";
 ` + contentJS + `
 const $ = s => document.querySelector(s);
 const page = $("#page"), viewport = $("#viewport"), toc = $("#toc"), canvas = $("#canvas");
-let state = { path:null, zoom:1, tool:"select", theme:document.body.dataset.theme, mtimes:{}, treeKey:"", tree:[], rootPath:"", obs:null };
+let state = { path:null, failed:false, zoom:1, tool:"select", theme:document.body.dataset.theme, mtimes:{}, treeKey:"", tree:[], rootPath:"", obs:null };
 let bootTarget = "";
 const PATH = {
   expandMore: 'M469-358q-5-2-10-7L261-563q-9-9-8.5-21.5T262-606q9-9 21.5-9t21.5 9l175 176 176-176q9-9 21-8.5t21 9.5q9 9 9 21.5t-9 21.5L501-365q-5 5-10 7t-11 2q-6 0-11-2Z',
@@ -424,6 +434,8 @@ const PATH = {
   panelClose: 'M663-380v-200q0-9.92-9.5-13.46Q644-597 637-590l-89 89q-9 9-9 21t9 21l89 89q7 7 16.5 3.46T663-380ZM180-120q-24.75 0-42.37-17.63Q120-155.25 120-180v-600q0-24.75 17.63-42.38Q155.25-840 180-840h600q24.75 0 42.38 17.62Q840-804.75 840-780v600q0 24.75-17.62 42.37Q804.75-120 780-120H180Zm207-60h393v-600H387v600Z',
   panelOpen: 'M527-580v200q0 9.92 9.5 13.46Q546-363 553-370l89-89q9-9 9-21t-9-21l-89-89q-7-7-16.5-3.46T527-580ZM180-120q-24.75 0-42.37-17.63Q120-155.25 120-180v-600q0-24.75 17.63-42.38Q155.25-840 180-840h600q24.75 0 42.38 17.62Q840-804.75 840-780v600q0 24.75-17.62 42.37Q804.75-120 780-120H180Zm207-60h393v-600H387v600Z',
   full: 'M180-180h103q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150q-12.75 0-21.37-8.63Q120-137.25 120-150v-133q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v103Zm600 0v-103q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v133q0 12.75-8.62 21.37Q822.75-120 810-120H677q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h103ZM180-780v103q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-133q0-12.75 8.63-21.38Q137.25-840 150-840h133q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H180Zm600 0H677q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h133q12.75 0 21.38 8.62Q840-822.75 840-810v133q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-103Z',
+  missing: 'M180-820v295-4 389-680 186-186Zm129 400h134q12.75 0 21.38-8.68 8.62-8.67 8.62-21.5 0-12.82-8.62-21.32-8.63-8.5-21.38-8.5H309q-12.75 0-21.37 8.68-8.63 8.67-8.63 21.5 0 12.82 8.63 21.32 8.62 8.5 21.37 8.5Zm0 170h74q12.75 0 21.38-8.68 8.62-8.67 8.62-21.5 0-12.82-8.62-21.32-8.63-8.5-21.38-8.5h-74q-12.75 0-21.37 8.68-8.63 8.67-8.63 21.5 0 12.82 8.63 21.32 8.62 8.5 21.37 8.5ZM180-80q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h336q12.44 0 23.72 5T559-862l183 183q8 8 13 19.28 5 11.28 5 23.72v91q0 13-8.68 21-8.67 8-21.5 8-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-88H541q-12.75 0-21.37-8.63Q511-651.25 511-664v-156H180v680h264q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32Q456.75-80 444-80H180Zm612.5-332.5Q849-356 849-275t-56.5 137.5Q736-81 655-81t-137.5-56.5Q461-194 461-275t56.5-137.5Q574-469 655-469t137.5 56.5ZM676-159.11q8-8.11 8-20T675.89-199q-8.11-8-20-8T636-198.89q-8 8.11-8 20t8.11 19.89q8.11 8 20 8t19.89-8.11ZM656-412q-20 0-38.29 10.04Q599.43-391.91 588-375q-5 7-1.5 14t11.5 11q6.64 3 13.29-.2 6.64-3.2 12.17-8.87Q629-367 637.31-371q8.31-4 18.28-4 14.41 0 25.41 9.35T692-342q0 11-7 19.5T670-306q-8 7-15.5 13.5T642-277q-4 6-5 13.17t-1 14.9q0 9.93 5.56 17.93 5.55 8 14.44 8 8 0 14-6.39 6-6.38 6-14.9 0-11.71 6.5-21.71t15.7-18.42Q712-296 722-310.44T732-342q0-29.53-22.35-49.77Q687.29-412 656-412Z',
+  offline: 'M248-171q-88 0-148-59T40-377q0-80 50.5-134T217-577q2-14 6.5-31.5T236-640L91-785q-9-9-9-21t9-21q9-9 21-9t21 9l707 707q9 9 9 21t-9 21q-9 9-21.5 9T797-78l-94-93H248Zm0-60h397L285-591q-11 15-14.5 34t-3.5 37h-19q-62 0-105 39.5t-43 101q0 61.5 43 105T248-231Zm216-181Zm390 210-47-47q25-17 39-38t14-50q0-43-31-73.5T755-441h-67v-81q0-88-61-147.5T478.47-729q-28.47 0-60.97 9T358-691l-42-42q36-29 77.5-42.5T478-789q111 0 190.5 79T748-520v21q72-1 122 45t50 117q0 35-16.5 73.5T854-202ZM583-470Z',
   noMatch: 'm270-245 57 57q5 5 11.5 4.5T350-189q5-5 5-11.5t-5-11.5l-58-57 60-60q5-5 5-11.5t-5-11.5q-5-5-11.5-5t-11.5 5l-59 59-59-59q-5-5-11-5t-11 5q-5 5-5 11.5t5 11.5l58 59-58 58q-5 5-5 12t5 12q5 5 12 5t12-5l57-57ZM136-136q-56-56-56-134t56-134q56-56 134-56t134 56q56 56 56 134t-56 134q-56 56-134 56t-134-56Zm437-247q-14 11-31.5 21.5T508-344q-5-14-11-28.5T483-399q54-21 91.5-69.5T612-584q0-81-57-138.5T417-780q-82 0-139.5 57.5T220-584q0 17 3.5 35.5T232-517q-13 2-29 6.5T174-500q-7-18-10.5-40t-3.5-44q0-107 75-181.5T417-840q106 0 180.5 75T672-584q0 43-15 85t-41 73l242 240q9 9 9 22t-9 22q-9 9-22 9t-22-9L573-383Z',
   fullExit: 'M253-253H150q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h133q12.75 0 21.38 8.62Q313-295.75 313-283v133q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-103Zm454 0v103q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-133q0-12.75 8.63-21.38Q664.25-313 677-313h133q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H707ZM253-707v-103q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v133q0 12.75-8.62 21.37Q295.75-647 283-647H150q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h103Zm454 0h103q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H677q-12.75 0-21.37-8.63Q647-664.25 647-677v-133q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v103Z'
 };
@@ -609,16 +621,17 @@ async function openFile(relpath, keepScroll, anchor, hit){
   }
   if(state.path && state.path!==relpath) saveScrollNow();
   const prevRatio = keepScroll ? viewport.scrollTop / Math.max(1, viewport.scrollHeight) : null;
-  let md;
+  let md, status = 0;
   try{
     const response = await fetch("/raw?path="+encodeURIComponent(relpath));
-    if(!response.ok) throw new Error(response.status);
-    md = await response.text();
-  }
-  catch(e){ md = "# Could not load"; }
+    status = response.status;
+    if(response.ok) md = await response.text();
+  }catch(e){}
   state.path = relpath;
   document.title = relpath.split("/").pop().replace(/\.md$/i,"") + " — mdserve";
   location.hash = encodeURIComponent(relpath);
+  state.failed = md==null;
+  if(state.failed){ showFailed(relpath, status); return; }
   store.setItem("mdr-last", relpath);
   page.innerHTML = marked.parse(md.replace(FENCED, block=>block.replace(/\t/g, TAB)));
   showDoc(relpath, prevRatio, anchor, hit);
@@ -930,13 +943,30 @@ function setActiveToc(id){
     a.classList.toggle("active", a.getAttribute("href")==="#"+id));
 }
 
-function showEmpty(){
-  page.style.display="none";
-  if($("#empty")) return;
-  const d=document.createElement("div"); d.id="empty";
-  d.innerHTML="<h2>No markdown here yet</h2><p>Point mdserve at a folder of <code>.md</code> files and they'll appear in the sidebar automatically.</p>";
+/* ---------- shown instead of a doc ---------- */
+function showMessage(icon, title, text, hint, button, action){
+  $("#empty")?.remove();
+  page.style.display="none"; page.innerHTML=""; canvas.style.height="0"; toc.innerHTML="";
+  const d=document.createElement("div"); d.id="empty"; d.setAttribute("role","status");
+  const add=(tag, cls, str)=>{ const e=document.createElement(tag); e.className=cls; e.textContent=str; e.dir="auto"; d.appendChild(e); return e; };
+  add("div","badge","").innerHTML=MS(icon);
+  add("h2","",title); add("p","",text); add("p","hint",hint);
+  if(button) add("button","",button).onclick=action;
   viewport.appendChild(d);
-  $("#crumb").textContent=""; toc.innerHTML="";
+  updateProgress(); updateFab();
+}
+function showEmpty(){
+  $("#crumb").textContent="";
+  showMessage(PATH.folderOpen, "No Markdown here yet", "Add a .md file to this folder and it opens here on its own.",
+    "To serve another folder, run: mdserve path/to/docs");
+}
+function showFailed(relpath, status){
+  highlightActive(); crumb(relpath);
+  const home = firstFile(state.tree);
+  if(!status) showMessage(PATH.offline, "mdserve isn't running", "The page can't reach mdserve, so it can't load "+relpath+".",
+    "Start mdserve again in your terminal. This page reconnects on its own.", "Try again", ()=>openFile(relpath));
+  else showMessage(PATH.missing, "Could not load "+relpath.split("/").pop(), "There is no readable doc at "+relpath+". It may have been moved, renamed, or deleted.",
+    "Pick a doc from the list, or press / to search.", home && "Open "+home.replace(/\.md$/i,""), ()=>openFile(home));
 }
 
 /* ---------- zoom — transform:scale on #page, #canvas sized to match ---------- */
@@ -1217,7 +1247,7 @@ async function poll(){
     const oldKeys = Object.keys(state.mtimes).sort().join("|");
     const newKeys = Object.keys(m).sort().join("|");
     if(oldKeys !== newKeys) await loadTree();
-    if(state.path && m[state.path] && m[state.path] !== state.mtimes[state.path]){
+    if(state.path && m[state.path] && (state.failed || m[state.path] !== state.mtimes[state.path])){
       await openFile(state.path, true);
     }
     state.mtimes = m;
