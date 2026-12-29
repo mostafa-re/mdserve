@@ -10,7 +10,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
 
 .DEFAULT_GOAL := help
-.PHONY: help build install run test fmt vet clean version push tag release
+.PHONY: help build install run test fmt vet vendor clean version push tag release
 
 help: ## List targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -36,6 +36,9 @@ fmt: ## gofmt the tree
 
 vet: ## go vet
 	go vet ./...
+
+vendor: ## Refresh the embedded JS/CSS from npm (versions: internal/web/package.json)
+	sh scripts/vendor.sh
 
 clean: ## Remove build output
 	rm -rf bin
