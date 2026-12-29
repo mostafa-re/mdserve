@@ -436,8 +436,11 @@ const ICONS = {
 // the URL that opens a doc: its own page in a static build
 const docURL = (rel, frag) => STATIC ? ROOT+rel.split("/").map(encodeURIComponent).join("/")+".html"+(frag||"") : "/#"+encodeURIComponent(rel);
 
+// $$…$$ or $…$. Prices must stay text, so there is no space just inside single
+// dollars, no digit after them, and a formula that starts with a digit needs some
+// TeX in it: $2\pi$ is math, "$5 or 10$" is not. (\x60 is a backtick.)
+const MATH = /\$\$(?!\s*\$\$)[\s\S]+?\$\$|\$(?![\s$])(?!\d[^\\^_$]*\$)(?:\\[\s\S]|[^\\$\x60])*?(?:\\[\s\S]|[^\\$\x60\s])\$(?!\d)/;
 // Apply fn to every text node under root, skipping code/math/diagram subtrees.
-// Used to shield currency ($100) from KaTeX's $...$ inline-math delimiter.
 function mathWalk(root, fn){
   const w=document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode(n){
     return n.parentElement && n.parentElement.closest("pre,code,script,style,textarea,.katex,.mermaid")
@@ -470,6 +473,20 @@ marked.use({ renderer:{ blockquote(html){
     + kind[0].toUpperCase()+kind.slice(1)+'</p>\n'
     + (m[2].startsWith("</p>") ? "" : "<p>") + html.slice(m[0].length) + '</div>\n';
 }}});
+// Math goes through as written, for KaTeX: Markdown would drop the \\ between
+// matrix rows and read _ and * as emphasis. Same rules as internal/markdown/math.go.
+const BLOCK_MATH = /^ {0,3}(?:\$\$(?!\s*\$\$)(?:(?!\$\$|\n[ \t]*\n)[\s\S])+\$\$|\\\[(?!\s*\\\])(?:(?!\\\]|\n[ \t]*\n)[\s\S])+\\\])[ \t]*(?:\n+|$)/;
+const INLINE_MATH = new RegExp("^(?:"+MATH.source+"|\\\\\\((?!\\s*\\\\\\))[^\\x60]+?\\\\\\))");
+const escMath = s => s.replace(/&(?!#?\w+;)/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const mathToken = (type, rx) => src => { const m = rx.exec(src); if(m) return {type, raw:m[0]}; };
+marked.use({ extensions:[
+  {name:"mathBlock", level:"block", start:src=>src.match(/\n {0,3}(?:\$\$|\\\[)/)?.index,
+   tokenizer:mathToken("mathBlock", BLOCK_MATH), renderer:t=>"<p>"+escMath(t.raw.trim())+"</p>\n"},
+  {name:"mathInline", level:"inline", start:src=>src.match(/\$|\\[($]/)?.index,
+   tokenizer:mathToken("mathInline", INLINE_MATH), renderer:t=>escMath(t.raw)},
+  // an escaped dollar sits on its own, so KaTeX can't pair it with another
+  {name:"dollar", level:"inline", tokenizer:mathToken("dollar", /^\\\$/), renderer:()=>"<span>$</span>"}
+]});
 }
 
 /* ---------- file tree ---------- */
@@ -681,11 +698,11 @@ function enhance(relpath){
   });
   drawDiagrams();
   try{
-    // KaTeX's $...$ inline delimiter would otherwise pair across currency
-    // amounts (e.g. "$100 ... $5,000"), rendering prices as math. Neutralize
-    // any $ immediately followed by a digit (a price, not math), render, restore.
+    // hide every other dollar sign from KaTeX, or it would set the text between
+    // two prices as math, then put them back
     const PH="\u0000";
-    mathWalk(page, s => s.replace(/(^|[^$])\$(?=\d)/g, "$1"+PH));
+    const rx = new RegExp(MATH.source+"|\\$","g");
+    mathWalk(page, s => s.replace(rx, m => m==="$" ? PH : m));
     if(window.renderMathInElement) renderMathInElement(page,{
       delimiters:[
         {left:"$$",right:"$$",display:true},

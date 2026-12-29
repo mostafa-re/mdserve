@@ -5,7 +5,7 @@
 //
 // Supported: ATX & setext headings (with auto IDs), paragraphs, GFM tables,
 // fenced & indented code, ordered/unordered/nested/task lists, blockquotes,
-// GitHub alerts (`> [!NOTE]`), footnotes, thematic breaks, links (inline + reference), images, autolinks (angle and
+// GitHub alerts (`> [!NOTE]`), footnotes, math, thematic breaks, links (inline + reference), images, autolinks (angle and
 // bare URLs/emails), emphasis/strong/strikethrough, inline code, hard line
 // breaks, backslash escapes, and pass-through of raw block & inline HTML. Math
 // (`$…$`, `$$…$$`) is left as text for KaTeX to render in the browser, matching
@@ -107,6 +107,15 @@ func (r *renderer) blocks(lines []string) {
 		ln := lines[i]
 		if strings.TrimSpace(ln) == "" {
 			i++
+			continue
+		}
+		if next, ok := mathBlock(lines, i); ok {
+			tex := escapeText(strings.TrimSpace(strings.Join(lines[i:next], "\n")))
+			if !r.tight {
+				tex = "<p>" + tex + "</p>"
+			}
+			r.b.WriteString(tex + "\n")
+			i = next
 			continue
 		}
 		switch {
@@ -458,6 +467,9 @@ func isIndentedCode(ln string) bool {
 // open paragraph (everything except indented code, which is lazy text here).
 func (r *renderer) paragraphInterrupt(lines []string, i int) bool {
 	ln := lines[i]
+	if _, ok := mathBlock(lines, i); ok {
+		return true
+	}
 	switch {
 	case isHR(ln),
 		reATX.MatchString(ln),

@@ -155,6 +155,35 @@ func TestFootnotes(t *testing.T) {
 	contains(t, "a[^a]\n\n[^a]: see[^b]\n[^b]: see[^a]", `<li id="footnote-b">`)
 }
 
+// Math reaches KaTeX as written: Markdown must not read its \\\\, _, * or lines.
+// The live reader follows the same rules (the math extension in internal/web).
+func TestMath(t *testing.T) {
+	for src, want := range map[string]string{
+		`$$\begin{pmatrix}a&b\\c&d\end{pmatrix}$$`: "<p>$$\\begin{pmatrix}a&amp;b\\\\c&amp;d\\end{pmatrix}$$</p>\n",
+		"$$\na\n- b\n= c \\\\\n# d\n$$":            "<p>$$\na\n- b\n= c \\\\\n# d\n$$</p>\n",
+		"text\n$$\na\n- b\n$$\nmore":               "<p>text</p>\n<p>$$\na\n- b\n$$</p>\n<p>more</p>\n",
+		"\\[\nx_1 \\\\ y_1\n\\]":                   "<p>\\[\nx_1 \\\\ y_1\n\\]</p>\n",
+		`see \(a_1*b*c\) here`:                     `<p>see \(a_1*b*c\) here</p>` + "\n",
+		`$x^*y^*$ and $\{a\}$ and $2\pi$`:          `<p>$x^*y^*$ and $\{a\}$ and $2\pi$</p>` + "\n",
+		`inline $$a\\b$$ too`:                      `<p>inline $$a\\b$$ too</p>` + "\n",
+		"- item $a\\\\b$":                          "<ul>\n<li>item $a\\\\b$</li>\n</ul>\n",
+		// not math
+		"$5 *a* and $6":           "<p>$5 <em>a</em> and $6</p>\n",
+		"$20 to 30$ *a*":          "<p>$20 to 30$ <em>a</em></p>\n",
+		"$HOME and *a* $PATH":     "<p>$HOME and <em>a</em> $PATH</p>\n",
+		"$a `b$`":                 "<p>$a <code>b$</code></p>\n",
+		`\$x$ *a*`:                "<p><span>$</span>x$ <em>a</em></p>\n",
+		`\[1\] and \[ \] *a*`:     "<p>[1] and [ ] <em>a</em></p>\n",
+		`f\(\) *a*`:               "<p>f() <em>a</em></p>\n",
+		"$$ is the *pid*\n\nx $$": "<p>$$ is the <em>pid</em></p>\n<p>x $$</p>\n",
+		"```\n$$\n\\$\n```":       "<pre><code>$$\n\\$\n</code></pre>\n",
+	} {
+		if got := string(Render([]byte(src))); got != want {
+			t.Errorf("%q\n got %q\nwant %q", src, got, want)
+		}
+	}
+}
+
 func TestThematicBreak(t *testing.T) {
 	contains(t, "a\n\n---\n\nb", "<hr>")
 	contains(t, "***", "<hr>")
