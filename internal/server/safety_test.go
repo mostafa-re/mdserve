@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -174,5 +175,24 @@ func TestBuildRefusesDocsDirAsOutput(t *testing.T) {
 	}
 	if got := read(t, dir, "pic.png"); got != "precious" {
 		t.Errorf("asset was damaged: %q", got)
+	}
+}
+
+// --- browser-side protections ---------------------------------------------
+
+func TestGuardHost(t *testing.T) {
+	h := GuardHost(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}), []string{"Docs.Example"})
+	for host, want := range map[string]int{
+		"127.0.0.1:8080": 200, "localhost:8080": 200, "LOCALHOST": 200, "app.localhost:1": 200,
+		"[::1]:8080": 200, "192.168.1.5": 200, "docs.example:80": 200, "": 200,
+		"evil.example": 403, "evil.example:8080": 403, "localhost.evil.example": 403, "127.0.0.1.evil.example": 403,
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("Host %q: status %d, want %d", host, rec.Code, want)
+		}
 	}
 }
