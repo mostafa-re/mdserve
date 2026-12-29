@@ -75,3 +75,104 @@ func TestHiddenRootServed(t *testing.T) {
 		t.Errorf("poll lost the docs of a hidden root: %s", body)
 	}
 }
+
+// --- static build ---------------------------------------------------------
+
+func TestBuildRewritesDocLinks(t *testing.T) {
+	srv, dir := newTestServer(t)
+	mustWrite(t, filepath.Join(dir, "pic.png"), "x")
+	mustWrite(t, filepath.Join(dir, "guide", "a b.md"), "# AB")
+	mustWrite(t, filepath.Join(dir, "guide", "links.md"), strings.Join([]string{
+		"[sib](intro.md)", "[frag](intro.md#x)", "[up](../README.md)", "[rooted](/README.md)",
+		"[space](a%20b.md)", "[dir](../guide/)", "[home](/)", "![img](/pic.png)", "![rel](../pic.png)",
+		"[ext](https://example.com/x.md)", "[gone](nope.md)", "[here](#x)", `<a href="intro.md">raw</a>`,
+		"`<a href=\"intro.md\">`",
+	}, "\n\n"))
+	out := t.TempDir()
+	if err := srv.BuildStatic(out); err != nil {
+		t.Fatal(err)
+	}
+	got := read(t, out, "guide", "links.md.html")
+	for _, want := range []string{
+		`<a href="../guide/intro.md.html">sib</a>`,
+		`<a href="../guide/intro.md.html#x">frag</a>`,
+		`<a href="../README.md.html">up</a>`,
+		`<a href="../README.md.html">rooted</a>`,
+		`<a href="../guide/a%20b.md.html">space</a>`,
+		`<a href="../README.md.html">home</a>`,
+		`<img src="../pic.png" alt="img">`,
+		`<img src="../pic.png" alt="rel">`,
+		`<a href="https://example.com/x.md" target="_blank" rel="noopener">ext</a>`,
+		`<a href="nope.md" target="_blank" rel="noopener">gone</a>`,
+		`<a href="#x">here</a>`,
+		`<a href="../guide/intro.md.html">raw</a>`,
+		`<code>&lt;a href="intro.md"&gt;</code>`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	// a directory opens its landing doc: no README or index here, so the first
+	if want := `<a href="../guide/a%20b.md.html">dir</a>`; !strings.Contains(got, want) {
+		t.Errorf("missing %s", want)
+	}
+	if t.Failed() {
+		t.Log(got[strings.Index(got, "<main"):])
+	}
+}
+
+func TestBuildIndex(t *testing.T) {
+	for name, c := range map[string]struct{ def, files, want string }{
+		"default doc":   {"guide/b.md", "README.md guide/b.md", `url=guide/b.md.html"`},
+		"missing":       {"nope.md", "README.md guide/b.md", `url=README.md.html"`},
+		"no readme":     {"README.md", "guide/b c.md", `url=guide/b%20c.md.html"`},
+		"own index":     {"README.md", "README.md index.html", "own content"},
+		"default empty": {"", "README.md", `url=README.md.html"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, out := t.TempDir(), t.TempDir()
+			for _, f := range strings.Split(strings.Replace(c.files, "b c.md", "b\x00c.md", 1), " ") {
+				mustWrite(t, filepath.Join(dir, strings.Replace(f, "\x00", " ", 1)), "own content")
+			}
+			srv, err := NewServer(Options{Dir: dir, DefaultDoc: c.def})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := srv.BuildStatic(out); err != nil {
+				t.Fatal(err)
+			}
+			if got := read(t, out, "index.html"); !strings.Contains(got, c.want) {
+				t.Errorf("index.html = %s, want %s", got, c.want)
+			}
+		})
+	}
+}
+
+func TestBuildInsideDocsDoesNotNest(t *testing.T) {
+	_, dir := newTestServer(t)
+	mustWrite(t, filepath.Join(dir, "pic.png"), "x")
+	for range 2 {
+		srv, err := NewServer(Options{Dir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := srv.BuildStatic(filepath.Join(dir, "public", "site")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !exists(dir, "public", "site", "pic.png") || exists(dir, "public", "site", "public") {
+		t.Error("build copied its own output, or lost an asset")
+	}
+}
+
+// Copying an asset onto itself would empty it, so this must be refused.
+func TestBuildRefusesDocsDirAsOutput(t *testing.T) {
+	srv, dir := newTestServer(t)
+	mustWrite(t, filepath.Join(dir, "pic.png"), "precious")
+	if err := srv.BuildStatic(dir); err == nil {
+		t.Error("building into the docs directory must fail")
+	}
+	if got := read(t, dir, "pic.png"); got != "precious" {
+		t.Errorf("asset was damaged: %q", got)
+	}
+}
