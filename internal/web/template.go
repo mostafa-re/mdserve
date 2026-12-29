@@ -4,26 +4,6 @@
 // at /vendor/. Keeping it all here lets the binary stay fully offline.
 package web
 
-// alertCSS styles GitHub alerts (> [!NOTE] …) in both the live reader and the
-// static build. Icons are Material Symbols, masked so they take the alert color.
-const alertCSS = `#page .markdown-alert{margin:1.2em 0;padding:.5em 1.1em;border-inline-start:4px solid var(--alert)}
-#page .markdown-alert>:last-child{margin-bottom:0}
-#page .markdown-alert-title+*{margin-top:0}
-#page .markdown-alert-title{display:flex;align-items:center;gap:.45em;margin:0 0 .35em;color:var(--alert);
-  font-weight:600;font-family:-apple-system,"Segoe UI",sans-serif}
-#page .markdown-alert-title::before{content:"";flex:none;width:1.2em;height:1.2em;background:currentColor;
-  -webkit-mask:var(--alert-icon) center/contain no-repeat;mask:var(--alert-icon) center/contain no-repeat}
-.markdown-alert-note{--alert:#0969da;--alert-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M453-280h60v-240h-60v240Zm26.98-314q14.02 0 23.52-9.2T513-626q0-14.45-9.48-24.22-9.48-9.78-23.5-9.78t-23.52 9.78Q447-640.45 447-626q0 13.6 9.48 22.8 9.48 9.2 23.5 9.2Zm.29 514q-82.74 0-155.5-31.5Q252-143 197.5-197.5t-86-127.34Q80-397.68 80-480.5t31.5-155.66Q143-709 197.5-763t127.34-85.5Q397.68-880 480.5-880t155.66 31.5Q709-817 763-763t85.5 127Q880-563 880-480.27q0 82.74-31.5 155.5Q817-252 763-197.68q-54 54.31-127 86Q563-80 480.27-80Z'/%3E%3C/svg%3E")}
-[data-theme="dark"] .markdown-alert-note{--alert:#2f81f7}
-.markdown-alert-tip{--alert:#1a7f37;--alert-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M480-80q-34 0-57.5-23.5T399-161h162q0 34-23.5 57.5T480-80ZM318-223v-60h324v60H318Zm5-121q-66-43-104.5-107.5T180-597q0-122 89-211t211-89q122 0 211 89t89 211q0 81-38 145.5T637-344H323Z'/%3E%3C/svg%3E")}
-[data-theme="dark"] .markdown-alert-tip{--alert:#3fb950}
-.markdown-alert-important{--alert:#8250df;--alert-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M80-80v-740q0-24 18-42t42-18h680q24 0 42 18t18 42v520q0 24-18 42t-42 18H240L80-80Zm399.98-287q14.02 0 23.52-9.48t9.5-23.5q0-14.02-9.48-23.52t-23.5-9.5q-14.02 0-23.52 9.48t-9.5 23.5q0 14.02 9.48 23.52t23.5 9.5ZM450-509h60v-251h-60v251Z'/%3E%3C/svg%3E")}
-[data-theme="dark"] .markdown-alert-important{--alert:#a371f7}
-.markdown-alert-warning{--alert:#9a6700;--alert-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='m40-120 440-760 440 760H40Zm444.18-117q12.82 0 21.32-8.68 8.5-8.67 8.5-21.5 0-12.82-8.68-21.32-8.67-8.5-21.5-8.5-12.82 0-21.32 8.68-8.5 8.67-8.5 21.5 0 12.82 8.68 21.32 8.67 8.5 21.5 8.5ZM454-348h60v-224h-60v224Z'/%3E%3C/svg%3E")}
-[data-theme="dark"] .markdown-alert-warning{--alert:#d29922}
-.markdown-alert-caution{--alert:#cf222e;--alert-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M480-281q14 0 24.5-10.5T515-316q0-14-10.5-24.5T480-351q-14 0-24.5 10.5T445-316q0 14 10.5 24.5T480-281Zm-30-144h60v-263h-60v263ZM330-120 120-330v-300l210-210h300l210 210v300L630-120H330Z'/%3E%3C/svg%3E")}
-[data-theme="dark"] .markdown-alert-caution{--alert:#f85149}`
-
 // PageHTML is the single-page reader shell, ported from the standalone Python
 // md_reader.py and adapted for mdserve. It renders Markdown client-side with the
 // embedded vendor bundle (marked + highlight.js + mermaid + KaTeX, all under
@@ -51,24 +31,7 @@ const PageHTML = `<!doctype html>
   --speed:.18s;
   --bar:50px;          /* shared top-bar height: toolbar + rail headers */
 }
-[data-theme="warm"]{
-  --app-bg:#edece6; --rail-bg:#f5f4ef; --paper:#fbfaf6; --ink:#34352f;
-  --muted:#8c8b80; --faint:#b6b4a6; --accent:#8a7f6a; --accent-soft:#cdc8ba;
-  --active:#e8e5db; --border:#e5e2d8; --code-bg:#f1efe8; --code-ink:#56534a; --sel:#e9e4d6; --sel-strong:#b5651d; --logo:#b5651d;
-  --shadow:0 1px 2px rgba(60,55,40,.05),0 8px 26px rgba(60,55,40,.06); --hljs-filter:none;
-}
-[data-theme="light"]{
-  --app-bg:#eceef1; --rail-bg:#f6f7f9; --paper:#ffffff; --ink:#23272e;
-  --muted:#6b7480; --faint:#aab1bb; --accent:#5b6570; --accent-soft:#cdd3da;
-  --active:#e7eaef; --border:#e6e9ee; --code-bg:#f4f6f8; --code-ink:#2f363d; --sel:#d7dde6; --sel-strong:#0969da; --logo:#0969da;
-  --shadow:0 1px 2px rgba(40,50,70,.05),0 8px 26px rgba(40,50,70,.07); --hljs-filter:none;
-}
-[data-theme="dark"]{
-  --app-bg:#010409; --rail-bg:#0d1117; --paper:#0d1117; --ink:#e6edf3;
-  --muted:#8b949e; --faint:#6e7681; --accent:#2f81f7; --accent-soft:#2b466b;
-  --active:#21262d; --border:#30363d; --code-bg:#161b22; --code-ink:#c9d1d9; --sel:#26354d; --sel-strong:#2f81f7; --logo:#2f81f7;
-  --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.5); --hljs-filter:invert(.92) hue-rotate(180deg);
-}
+` + themeCSS + `
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{
@@ -227,7 +190,7 @@ body[data-font="sans"]{--read-font:"Noto Sans Arabic",-apple-system,BlinkMacSyst
 #page blockquote{margin:1.2em 0;padding:.5em 1.1em;border-left:4px solid var(--accent-soft);
   background:rgba(0,0,0,.03);color:var(--muted);border-radius:0 8px 8px 0}
 [data-theme="dark"] #page blockquote{background:rgba(255,255,255,.04)}
-` + alertCSS + `
+` + contentCSS + `
 #page hr{border:none;border-top:1px solid var(--border);margin:2em 0}
 #page img{max-width:100%;border-radius:8px;display:block;margin:1em auto}
 #page code{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.86em;
@@ -377,14 +340,11 @@ mark.find.cur{background:#ff9f43;color:#000;box-shadow:0 0 0 2px #e07b1e}
 <script nonce="__NONCE__" src="/vendor/auto-render.min.js"></script>
 <script nonce="__NONCE__">
 "use strict";
+` + contentJS + `
 const $ = s => document.querySelector(s);
 const page = $("#page"), viewport = $("#viewport"), toc = $("#toc"), canvas = $("#canvas");
 let state = { path:null, zoom:1, tool:"select", theme:"dark", mtimes:{}, treeKey:"", tree:[], rootPath:"", obs:null };
 let bootTarget = "";
-const THEMES = ["warm","light","dark"];
-const mermaidTheme = t => t==="dark" ? "dark" : (t==="warm" ? "neutral" : "default");
-// Google Material Symbols (Rounded), wrapped as inline svgs that fill currentColor.
-const MS = p => '<svg viewBox="0 -960 960 960" fill="currentColor"><path d="'+p+'"/></svg>';
 const PATH = {
   expandMore: 'M469-358q-5-2-10-7L261-563q-9-9-8.5-21.5T262-606q9-9 21.5-9t21.5 9l175 176 176-176q9-9 21-8.5t21 9.5q9 9 9 21.5t-9 21.5L501-365q-5 5-10 7t-11 2q-6 0-11-2Z',
   folder: 'M140-160q-24 0-42-18.5T80-220v-520q0-23 18-41.5t42-18.5h256q12 0 23.5 5t19.5 13l42 42h339q23 0 41.5 18.5T880-680v460q0 23-18.5 41.5T820-160H140Z',
@@ -393,17 +353,13 @@ const PATH = {
   panelClose: 'M663-380v-200q0-9.92-9.5-13.46Q644-597 637-590l-89 89q-9 9-9 21t9 21l89 89q7 7 16.5 3.46T663-380ZM180-120q-24.75 0-42.37-17.63Q120-155.25 120-180v-600q0-24.75 17.63-42.38Q155.25-840 180-840h600q24.75 0 42.38 17.62Q840-804.75 840-780v600q0 24.75-17.62 42.37Q804.75-120 780-120H180Zm207-60h393v-600H387v600Z',
   panelOpen: 'M527-580v200q0 9.92 9.5 13.46Q546-363 553-370l89-89q9-9 9-21t-9-21l-89-89q-7-7-16.5-3.46T527-580ZM180-120q-24.75 0-42.37-17.63Q120-155.25 120-180v-600q0-24.75 17.63-42.38Q155.25-840 180-840h600q24.75 0 42.38 17.62Q840-804.75 840-780v600q0 24.75-17.62 42.37Q804.75-120 780-120H180Zm207-60h393v-600H387v600Z',
   full: 'M180-180h103q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150q-12.75 0-21.37-8.63Q120-137.25 120-150v-133q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v103Zm600 0v-103q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v133q0 12.75-8.62 21.37Q822.75-120 810-120H677q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h103ZM180-780v103q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-133q0-12.75 8.63-21.38Q137.25-840 150-840h133q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H180Zm600 0H677q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h133q12.75 0 21.38 8.62Q840-822.75 840-810v133q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-103Z',
-  fullExit: 'M253-253H150q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h133q12.75 0 21.38 8.62Q313-295.75 313-283v133q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-103Zm454 0v103q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-133q0-12.75 8.63-21.38Q664.25-313 677-313h133q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H707ZM253-707v-103q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v133q0 12.75-8.62 21.37Q295.75-647 283-647H150q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h103Zm454 0h103q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H677q-12.75 0-21.37-8.63Q647-664.25 647-677v-133q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v103Z',
-  warm: 'M792-670q9 9 9 21t-9 21l-43 43q-9.07 9-21.53 9-12.47 0-21.34-9.05-9.13-9.06-8.63-21.5Q698-619 707-628l43-42q9-8 21-8.5t21 8.5ZM110-170q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32Q97.25-230 110-230h740q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H110Zm391.5-621.38q8.5 8.63 8.5 21.38v60q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-60q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62ZM169-672q9-9 21-9t21 9l44 44q9 9.07 9 21.53 0 12.47-9 21.86-9 8.61-21.5 8.11T212-586l-43-44q-8-9-8.5-21t8.5-21Zm31 352q0-117 81.5-198.5T480-600q117 0 198.5 81.5T760-320H200Z',
-  light: 'M338.5-338.5Q280-397 280-480t58.5-141.5Q397-680 480-680t141.5 58.5Q680-563 680-480t-58.5 141.5Q563-280 480-280t-141.5-58.5ZM70-450q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32Q57.25-510 70-510h100q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H70Zm720 0q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h100q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H790ZM458.5-768.63Q450-777.25 450-790v-100q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v100q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63Zm0 720Q450-57.25 450-70v-100q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v100q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63ZM240-678l-57-56q-9-9-8.63-21.6.37-12.61 8.53-21.5 8.89-8.9 21.5-8.9 12.6 0 21.6 9l56 57q8 9 8 21t-8 20.5q-8 8.5-20.5 8.5t-21.5-8Zm494 495-56-57q-8-9-8-21.38 0-12.37 8.5-20.62 8.5-9 20.5-9t21 9l57 56q9 9 8.63 21.6-.37 12.61-8.53 21.5-8.89 8.9-21.5 8.9-12.6 0-21.6-9Zm-56-495q-9-9-9-21t9-21l56-57q9-9 21.6-8.63 12.61.37 21.5 8.53 8.9 8.89 8.9 21.5 0 12.6-9 21.6l-57 56q-8 8-20.36 8-12.37 0-21.64-8ZM182.9-182.9q-8.9-8.89-8.9-21.5 0-12.6 9-21.6l57-56q8.8-9 20.9-9 12.1 0 20.71 9 9.39 9 9.39 21t-9 21l-56 57q-9 9-21.6 8.63-12.61-.37-21.5-8.53Z',
-  dark: 'M480-120q-150 0-255-105T120-480q0-135 79.5-229T408-830q20-5 34-1t22 15q8 10 7.5 25t-8.5 35q-9 23-14 47t-5 49q0 90 63 153t153 63q25 0 48.5-4.5T754-461q22-8 38-7t26 9q10 8 13 23t-2 36q-27 121-121 200.5T480-120Z'
+  fullExit: 'M253-253H150q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h133q12.75 0 21.38 8.62Q313-295.75 313-283v133q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-103Zm454 0v103q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-133q0-12.75 8.63-21.38Q664.25-313 677-313h133q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H707ZM253-707v-103q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v133q0 12.75-8.62 21.37Q295.75-647 283-647H150q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h103Zm454 0h103q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H677q-12.75 0-21.37-8.63Q647-664.25 647-677v-133q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v103Z'
 };
 const ICONS = {
   chevron: MS(PATH.expandMore),
   folder:  MS(PATH.folder),
   folderOpen: MS(PATH.folderOpen),
-  file:    MS(PATH.file),
-  theme: { warm: MS(PATH.warm), light: MS(PATH.light), dark: MS(PATH.dark) }
+  file:    MS(PATH.file)
 };
 
 // Apply fn to every text node under root, skipping code/math/diagram subtrees.
@@ -535,6 +491,9 @@ function highlightActive(){
 const cssEsc = s => s.replace(/["\\]/g, "\\$&");
 
 /* ---------- open + render a markdown file ---------- */
+// marked turns leading tabs into spaces, which would break a copied Makefile, so
+// tabs inside fenced code travel as a private-use character (\x60 is a backtick)
+const TAB = "\uE000", FENCED = /^ {0,3}(\x60{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1/gm;
 async function openFile(relpath, keepScroll, anchor){
   if(state.path && state.path!==relpath) saveScrollNow();
   const prevRatio = keepScroll ? viewport.scrollTop / Math.max(1, viewport.scrollHeight) : 0;
@@ -548,7 +507,7 @@ async function openFile(relpath, keepScroll, anchor){
   state.path = relpath;
   $("#empty")?.remove();
   page.style.display = "";
-  page.innerHTML = marked.parse(md);
+  page.innerHTML = marked.parse(md.replace(FENCED, block=>block.replace(/\t/g, TAB)));
   enhance(relpath);
   buildOutline();
   highlightActive();
@@ -578,6 +537,7 @@ const esc = s => s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))
 function enhance(relpath){
   tagDir(page);
   page.querySelectorAll("pre > code").forEach(code=>{
+    if(code.textContent.includes(TAB)) code.textContent = code.textContent.replaceAll(TAB, "\t");
     const cls = [...code.classList].find(c=>c.startsWith("language-"));
     const lang = cls ? cls.slice(9) : "";
     if(lang==="mermaid"){
@@ -663,6 +623,7 @@ function enhance(relpath){
     const w=document.createElement("div"); w.className="table-wrap";
     t.replaceWith(w); w.appendChild(t);
   });
+  decorate(page);
 }
 const slug = t => t.toLowerCase().trim()
   .replace(/[^\p{L}\p{N}\s_-]/gu,"").replace(/\s+/g,"-").replace(/-+/g,"-").replace(/^-+|-+$/g,"") || "section";
@@ -994,7 +955,7 @@ function setTheme(t){
   const hl=document.getElementById("hljs-theme");
   if(hl) hl.href = t==="dark" ? "/vendor/hljs-dark.css" : "/vendor/hljs-theme.css";
   const b=$("#b-theme");
-  if(b){ b.innerHTML=ICONS.theme[t]; b.title="Theme: "+t+" (click to change)"; }
+  if(b){ b.innerHTML=MS(THEME_ICONS[t]); b.title="Theme: "+t+" (click to change)"; }
 }
 
 /* ---------- hand / pan drag ---------- */
@@ -1051,6 +1012,8 @@ async function poll(){
   }catch(e){}
 }
 
+enableZoom(page);
+
 /* ---------- boot ---------- */
 (function init(){
   setTheme(localStorage.getItem("mdr-theme") || "dark");
@@ -1100,24 +1063,24 @@ const BuildShell = `<!doctype html>
 @font-face{font-family:"Noto Sans Arabic";src:url("__ROOT__vendor/fonts/NotoSansArabic-arabic.woff2") format("woff2");
   font-weight:100 900;font-display:swap;
   unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+08A0-08FF,U+200C-200D,U+FB50-FDFF,U+FE70-FEFF}
-[data-theme="warm"]{--bg:#fbfaf6;--ink:#34352f;--muted:#8c8b80;--border:#e5e2d8;--accent:#8a7f6a;--accent-soft:#cdc8ba;--code-bg:#f1efe8;--code-ink:#56534a;--hljs-filter:none}
+` + themeCSS + `
 *{box-sizing:border-box}
-body{margin:0;background:#edece6;color:var(--ink);
+body{margin:0;background:var(--app-bg);color:var(--ink);
   font-family:"Vazirmatn","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;line-height:1.68}
-#page{max-width:820px;margin:0 auto;background:var(--bg);min-height:100vh;padding:48px 56px 96px}
+#page{max-width:820px;margin:0 auto;background:var(--paper);min-height:100vh;padding:48px 56px 96px;overflow-wrap:break-word}
 #page h1,#page h2,#page h3,#page h4{line-height:1.25;font-weight:700;font-family:"Noto Sans Arabic",-apple-system,"Segoe UI",sans-serif}
 #page h1{font-size:2.05em;border-bottom:2px solid var(--border);padding-bottom:.28em}
 #page h2{font-size:1.5em;border-bottom:1px solid var(--border);padding-bottom:.22em;margin-top:1.7em}
 #page a{color:var(--accent)}
 #page pre{background:var(--code-bg);border:1px solid var(--border);border-radius:11px;padding:16px 18px;overflow:auto}
 #page code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.86em;background:var(--code-bg);color:var(--code-ink);padding:.15em .42em;border-radius:5px}
-#page pre code{background:none;padding:0;filter:var(--hljs-filter)}
+#page pre code{background:none;padding:0}
 #page pre,#page code{direction:ltr;unicode-bidi:isolate;text-align:left}
 #page table{border-collapse:collapse;font-size:.92em;font-family:"Noto Sans Arabic",-apple-system,sans-serif}
 #page th,#page td{border:1px solid var(--border);padding:8px 13px;text-align:start}
 #page th{background:var(--code-bg)}
 #page blockquote{margin:1.2em 0;padding:.5em 1.1em;border-left:4px solid var(--accent-soft);color:var(--muted)}
-` + alertCSS + `
+` + contentCSS + `
 #page img{max-width:100%}
 #page .mermaid{text-align:center}
 </style>
@@ -1129,6 +1092,7 @@ body{margin:0;background:#edece6;color:var(--ink);
 <script src="__ROOT__vendor/katex.min.js"></script>
 <script src="__ROOT__vendor/auto-render.min.js"></script>
 <script>
+` + contentJS + `
 document.querySelectorAll("pre>code").forEach(function(c){
   if([...c.classList].some(x=>x==="language-mermaid")){
     var d=document.createElement("div"); d.className="mermaid"; d.textContent=c.textContent;
@@ -1157,6 +1121,8 @@ try{ (function(){
 document.querySelectorAll("#page p,#page li,#page h1,#page h2,#page h3,#page h4,#page h5,#page h6,#page blockquote,#page td,#page th,#page dt,#page dd,#page figcaption,#page summary").forEach(function(el){el.setAttribute("dir","auto");});
 document.querySelectorAll("#page .markdown-alert>.markdown-alert-title+*").forEach(function(el){
   el.parentElement.dir=el.previousElementSibling.dir=getComputedStyle(el).direction;});
+decorate(document.getElementById("page"));
+enableZoom(document.getElementById("page"));
 </script>
 </body>
 </html>`
