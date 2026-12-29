@@ -95,20 +95,23 @@ func jsonString(s string) string {
 	return string(b)
 }
 
-// isExcluded reports whether a slash-separated path under docDir matches any
-// --exclude pattern: either the full relpath, or (for slashless patterns) any
+// isExcluded reports whether a slash-separated path under docDir is off limits:
+// hidden (any segment starting with "." — .env, .git), build output (_site),
+// or matching an --exclude pattern: either the full relpath, or (for slashless patterns) any
 // single path segment — so "node_modules" prunes that dir and its whole subtree
 // at any depth, "*.private.md" matches by filename, "drafts/*" by path. Matching
 // is case-insensitive (patterns are lowercased in NewServer).
 func (s *Server) isExcluded(rel string) bool {
-	if len(s.exclude) == 0 {
-		return false
-	}
 	rel = strings.ToLower(path.Clean(rel))
 	if rel == "." || rel == "/" {
 		return false
 	}
 	segs := strings.Split(rel, "/")
+	for _, seg := range segs {
+		if strings.HasPrefix(seg, ".") || seg == "_site" {
+			return true
+		}
+	}
 	for _, pat := range s.exclude {
 		if ok, _ := path.Match(pat, rel); ok {
 			return true
@@ -294,7 +297,7 @@ type apiNode struct {
 
 // buildAPITree builds a recursive .md tree under absDir: directories first
 // (pruned when they contain no markdown), then files, each group sorted
-// case-insensitively. Hidden dirs and the build output (_site) are skipped.
+// case-insensitively. Paths that isExcluded rejects are skipped.
 func (s *Server) buildAPITree(absDir, rel string) []apiNode {
 	entries, err := os.ReadDir(absDir)
 	if err != nil {
@@ -303,9 +306,7 @@ func (s *Server) buildAPITree(absDir, rel string) []apiNode {
 	var dirs, files []os.DirEntry
 	for _, e := range entries {
 		if e.IsDir() {
-			if !strings.HasPrefix(e.Name(), ".") && e.Name() != "_site" {
-				dirs = append(dirs, e)
-			}
+			dirs = append(dirs, e)
 		} else if strings.HasSuffix(strings.ToLower(e.Name()), ".md") {
 			files = append(files, e)
 		}
@@ -432,8 +433,8 @@ func (s *Server) BuildStatic(outDir string) error {
 
 // copyAssets mirrors every non-Markdown file under docDir into outDir (same
 // relative paths), so images and other assets referenced by the docs resolve in
-// the static site. Hidden dirs, the build output (_site), and symlinks that
-// can't be served are skipped.
+// the static site. Paths that isExcluded rejects, and symlinks that can't be
+// served, are skipped.
 func (s *Server) copyAssets(outDir string) error {
 	return filepath.WalkDir(s.docDir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -445,10 +446,7 @@ func (s *Server) copyAssets(outDir string) error {
 		}
 		slashRel := filepath.ToSlash(rel)
 		if d.IsDir() {
-			if strings.HasPrefix(d.Name(), ".") || d.Name() == "_site" {
-				return fs.SkipDir
-			}
-			if slashRel != "." && s.isExcluded(slashRel) {
+			if s.isExcluded(slashRel) {
 				return fs.SkipDir
 			}
 			return nil
