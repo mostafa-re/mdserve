@@ -304,8 +304,10 @@ func (r *renderer) renderLink(label, url, title string, image bool) string {
 		b.WriteString(escapeAttr(title))
 		b.WriteString(`"`)
 	}
-	// open links in a new tab — matches the previous renderer's HrefTargetBlank
-	b.WriteString(` target="_blank" rel="noopener">`)
+	if !strings.HasPrefix(url, "#") { // same-page links stay in the tab
+		b.WriteString(` target="_blank" rel="noopener"`)
+	}
+	b.WriteString(">")
 	b.WriteString(r.inline(label))
 	b.WriteString("</a>")
 	return b.String()

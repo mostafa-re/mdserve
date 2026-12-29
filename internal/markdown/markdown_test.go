@@ -72,6 +72,12 @@ func TestLinksAndImages(t *testing.T) {
 	contains(t, "**[t](u)**", "<strong><a ")
 }
 
+// Example definitions inside code are content, not definitions.
+func TestRefDefsInCodeKept(t *testing.T) {
+	contains(t, "```\n[a]: http://x\n```\n\n[a]", "[a]: http://x", "<p>[a]</p>")
+	contains(t, "[a]\n\n[a]: http://x", `<a href="http://x"`)
+}
+
 func TestAutolinks(t *testing.T) {
 	contains(t, "<http://x.com>", `<a href="http://x.com"`)
 	contains(t, "see http://x.com here", `<a href="http://x.com"`)
