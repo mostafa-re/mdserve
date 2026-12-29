@@ -32,6 +32,7 @@ usage:
   mdserve [flags] [path]    serve a folder, or open one .md file in its folder
   mdserve serve [flags]     start a live server (default if no command given)
   mdserve build [flags]     render to a static HTML tree and exit
+  mdserve check [flags]     report broken links between docs; exit 1 if any
   mdserve update [--check]  replace this binary with the latest release
   mdserve version           print the version (release tag, or dev+<commit>)
 
@@ -52,6 +53,10 @@ build flags:
   --default-doc string  index doc (default "README.md")
   --exclude glob        skip dirs/files matching a glob (repeatable, comma-separated)
   --no-cdn              deprecated: vendor assets are always embedded (no-op)
+
+check flags:
+  --dir string          directory of .md files (default ".", the current dir)
+  --exclude glob        skip dirs/files matching a glob (repeatable, comma-separated)
 
 The update check (serve) skips dev builds, caches its result ~24h, fails
 silently, and can be disabled with --no-update-check or MDSERVE_NO_UPDATE_CHECK.
@@ -132,6 +137,8 @@ func main() {
 		runServe(args)
 	case "build":
 		runBuild(args)
+	case "check":
+		runCheck(args)
 	case "update", "self-update", "upgrade":
 		runUpdate(args)
 	case "version", "--version", "-v":
@@ -208,6 +215,37 @@ func pathTarget(p string) (dir, doc string, err error) {
 		return "", "", fmt.Errorf("%s is a hidden file, which mdserve never serves", p)
 	}
 	return filepath.Clean(dir), doc, nil
+}
+
+// runCheck prints broken links, one per line as file:line, and exits 1 if there
+// are any, so it can gate CI.
+func runCheck(args []string) {
+	fs := flag.NewFlagSet("check", flag.ExitOnError)
+	dir := fs.String("dir", defaultDir, "directory of .md files")
+	var exclude stringList
+	fs.Var(&exclude, "exclude", "glob(s) to skip (repeatable, comma-separated)")
+	target, err := parseWithPath(fs, args)
+	if err != nil {
+		fatal(err)
+	}
+	if target != "" {
+		*dir = target
+	}
+	srv, err := server.NewServer(server.Options{Dir: *dir, Exclude: exclude})
+	if err != nil {
+		fatal(err)
+	}
+	broken, docs, err := srv.CheckLinks()
+	if err != nil {
+		fatal(err)
+	}
+	for _, b := range broken {
+		fmt.Println(b)
+	}
+	if len(broken) > 0 {
+		fatal(fmt.Errorf("%s in %s", pl(len(broken), "broken link", "broken links"), pl(docs, "doc", "docs")))
+	}
+	fmt.Printf("mdserve: no broken links in %s\n", pl(docs, "doc", "docs"))
 }
 
 func runServe(args []string) {

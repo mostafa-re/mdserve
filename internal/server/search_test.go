@@ -66,3 +66,41 @@ func TestSearchHonorsExclude(t *testing.T) {
 		t.Errorf("search leaked an excluded doc: %+v", got)
 	}
 }
+
+func TestCheckLinks(t *testing.T) {
+	srv, dir := newTestServer(t)
+	mustWrite(t, filepath.Join(dir, "pic.png"), "x")
+	mustWrite(t, filepath.Join(dir, "empty", "data.txt"), "x")
+	mustWrite(t, filepath.Join(dir, ".env"), "x")
+	mustWrite(t, filepath.Join(dir, "good.md"), strings.Join([]string{
+		"# Good One", "[a](guide/intro.md#intro)", "[b](#good-one)", "[c](guide/)", "![d](pic.png)", "[e](/README.md)",
+		"[f](https://nope.invalid/x.md)", "[g](mailto:a@b.c)", "`[h](nope.md)`", "x[^1]", "[^1]: note",
+	}, "\n\n"))
+	mustWrite(t, filepath.Join(dir, "guide", "bad.md"), strings.Join([]string{
+		"# Bad", "[a](nope.md)", "[b](intro.md#nope)", "[c](#nope)", "[d](../../up.md)", "![e](gone.png)", "[f](../empty/)", "[g](../.env)", "[again](nope.md)",
+	}, "\n\n"))
+	broken, docs, err := srv.CheckLinks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if docs != 4 {
+		t.Errorf("checked %d docs, want 4", docs)
+	}
+	var got []string
+	for _, b := range broken {
+		got = append(got, b.String())
+	}
+	want := []string{
+		"guide/bad.md:3: nope.md: not found",
+		"guide/bad.md:5: intro.md#nope: guide/intro.md has no heading #nope",
+		"guide/bad.md:7: #nope: guide/bad.md has no heading #nope",
+		"guide/bad.md:9: ../../up.md: outside the docs folder",
+		"guide/bad.md:11: gone.png: not found",
+		"guide/bad.md:13: ../empty/: folder has no docs",
+		"guide/bad.md:15: ../.env: not found",
+		"guide/bad.md:17: nope.md: not found",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
