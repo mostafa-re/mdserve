@@ -45,6 +45,10 @@ const alertCSS = `#page .markdown-alert{margin:1.2em 0;padding:.5em 1.1em;border
 
 // contentCSS styles rendered content beyond plain Markdown elements.
 const contentCSS = alertCSS + `
+#page sup{line-height:0}
+#page .footnotes{margin-top:2.6em;padding-top:.9em;border-top:1px solid var(--border);font-size:.92em;color:var(--muted)}
+#page .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#page [data-footnote-ref],#page [data-footnote-backref]{border:none;text-decoration:none}
 .code-wrap{position:relative}
 #page pre{tab-size:4}
 .copy{position:absolute;top:8px;right:8px;width:30px;height:30px;padding:6px;border:1px solid var(--border);border-radius:8px;

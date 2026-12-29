@@ -52,7 +52,10 @@ func (r *renderer) inline(s string) string {
 				i++
 			}
 		case c == '[':
-			if html, ni, ok := r.linkOrImage(s, i, false); ok {
+			if html, n, ok := r.notes.ref(s[i:]); ok {
+				emit(html)
+				i += n
+			} else if html, ni, ok := r.linkOrImage(s, i, false); ok {
 				emit(html)
 				i = ni
 			} else {
