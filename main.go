@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime/debug"
 	"strconv"
@@ -27,6 +29,7 @@ var pseudoVersion = regexp.MustCompile(`[0-9]{14}-[0-9a-f]{12}`)
 const usage = `mdserve — serve a directory of Markdown as browsable HTML.
 
 usage:
+  mdserve [flags] [path]    serve a folder, or open one .md file in its folder
   mdserve serve [flags]     start a live server (default if no command given)
   mdserve build [flags]     render to a static HTML tree and exit
   mdserve update [--check]  replace this binary with the latest release
@@ -140,6 +143,11 @@ func main() {
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:
+		// mdserve notes.md, mdserve docs/ — a mistyped .md path gets a file error
+		if _, err := os.Stat(cmd); err == nil || strings.EqualFold(filepath.Ext(cmd), ".md") {
+			runServe(os.Args[1:])
+			return
+		}
 		fmt.Fprintln(os.Stderr, "mdserve: unknown command:", cmd)
 		fmt.Print(usage)
 		os.Exit(2)
@@ -160,6 +168,48 @@ func (s *stringList) Set(v string) error {
 	return nil
 }
 
+// parseWithPath parses flags around one optional path argument, which may come
+// before, between, or after them.
+func parseWithPath(fs *flag.FlagSet, args []string) (target string, err error) {
+	if err := fs.Parse(args); err != nil {
+		return "", err
+	}
+	if fs.NArg() > 0 {
+		target = fs.Arg(0)
+		if err := fs.Parse(fs.Args()[1:]); err != nil {
+			return "", err
+		}
+	}
+	if fs.NArg() > 0 {
+		return "", fmt.Errorf("unexpected argument %q", fs.Arg(0))
+	}
+	return target, nil
+}
+
+// pathTarget turns a path argument into the folder to serve and, for a file, the
+// doc to open in it.
+func pathTarget(p string) (dir, doc string, err error) {
+	info, err := os.Stat(p)
+	if err != nil {
+		return "", "", err
+	}
+	if info.IsDir() {
+		return p, "", nil
+	}
+	real, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return "", "", err
+	}
+	dir, doc = filepath.Split(real)
+	switch {
+	case !strings.EqualFold(filepath.Ext(doc), ".md"):
+		return "", "", fmt.Errorf("%s is not a folder or a .md file", p)
+	case strings.HasPrefix(doc, "."):
+		return "", "", fmt.Errorf("%s is a hidden file, which mdserve never serves", p)
+	}
+	return filepath.Clean(dir), doc, nil
+}
+
 func runServe(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	dir := fs.String("dir", defaultDir, "directory of .md files")
@@ -173,8 +223,20 @@ func runServe(args []string) {
 	noReload := fs.Bool("no-reload", false, "disable live-reload polling")
 	noUpdate := fs.Bool("no-update-check", false, "don't check GitHub for a newer release on launch")
 	noCDN := fs.Bool("no-cdn", false, "deprecated: vendor assets are always embedded (no-op)")
-	_ = fs.Parse(args)
+	target, err := parseWithPath(fs, args)
+	if err != nil {
+		fatal(err)
+	}
 	_ = noCDN
+	doc := "" // doc named on the command line
+	if target != "" {
+		if *dir != defaultDir {
+			fatal(fmt.Errorf("give either a path or --dir, not both"))
+		}
+		if *dir, doc, err = pathTarget(target); err != nil {
+			fatal(err)
+		}
+	}
 
 	updateCheck := !*noUpdate && os.Getenv("MDSERVE_NO_UPDATE_CHECK") == ""
 	srv, err := server.NewServer(server.Options{Dir: *dir, DefaultDoc: *defDoc, Reload: !*noReload, Exclude: exclude, Version: versionString()})
@@ -185,7 +247,8 @@ func runServe(args []string) {
 	if err != nil {
 		fatal(err)
 	}
-	url := "http://" + shown + "/"
+	// the doc goes in the URL: the page at / reopens whatever was read last
+	home := url.URL{Scheme: "http", Host: shown, Path: "/" + doc}
 	files, dirs := srv.Stats()
 	fmt.Println(banner)
 	// indicator sits inline after the version; cached ~24h, ≤5s on a cold check
@@ -196,10 +259,10 @@ func runServe(args []string) {
 	}
 	fmt.Printf("  %s\n", srv.Dir())
 	fmt.Printf("  %s · %s\n\n", pl(files, "markdown file", "markdown files"), pl(dirs, "directory", "directories"))
-	fmt.Printf("  ➜  %s\n", url)
+	fmt.Printf("  ➜  %s\n", home.String())
 	fmt.Printf("  %s\n\n", ansi.Paint("90", "Ctrl+C to stop"))
 	if *open {
-		openBrowser(url)
+		openBrowser(home.String())
 	}
 	var handler http.Handler = srv
 	if ln.Addr().(*net.TCPAddr).IP.IsLoopback() {
