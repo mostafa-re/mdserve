@@ -37,6 +37,7 @@ serve flags:
   --addr string         listen address; falls back to a free port if taken (default "127.0.0.1:8080")
   --default-doc string  doc opened first (default "README.md")
   --exclude glob        hide dirs/files matching a glob (repeatable, comma-separated)
+  --allow-host name     also answer to this host name, e.g. behind a proxy (repeatable)
   --open                open the default browser at the served URL
   --no-reload           disable live-reload polling
   --no-update-check     don't check GitHub for a newer release on launch
@@ -166,6 +167,8 @@ func runServe(args []string) {
 	defDoc := fs.String("default-doc", "README.md", "doc opened at /")
 	var exclude stringList
 	fs.Var(&exclude, "exclude", "glob(s) to hide from serving (repeatable, comma-separated)")
+	var allowHost stringList
+	fs.Var(&allowHost, "allow-host", "extra host name(s) to answer to (repeatable, comma-separated)")
 	open := fs.Bool("open", false, "open the browser")
 	noReload := fs.Bool("no-reload", false, "disable live-reload polling")
 	noUpdate := fs.Bool("no-update-check", false, "don't check GitHub for a newer release on launch")
@@ -198,7 +201,11 @@ func runServe(args []string) {
 	if *open {
 		openBrowser(url)
 	}
-	httpSrv := &http.Server{Handler: server.LogRequests(srv)} //nolint:gosec // local dev server
+	var handler http.Handler = srv
+	if ln.Addr().(*net.TCPAddr).IP.IsLoopback() {
+		handler = server.GuardHost(srv, allowHost)
+	}
+	httpSrv := &http.Server{Handler: server.LogRequests(handler)} //nolint:gosec // local dev server
 	if err := httpSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
 		fatal(err)
 	}
