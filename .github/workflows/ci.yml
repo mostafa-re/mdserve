@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Format
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: Windows build
+        run: GOOS=windows go vet ./...
+
+  bundle:
+    name: front-end bundle matches npm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh scripts/vendor.sh
+      - name: Compare with internal/web/assets
+        run: |
+          if [ -n "$(git status --porcelain internal/web/assets)" ]; then
+            git status --short internal/web/assets
+            echo "::error::internal/web/assets does not match internal/web/package.json. Run 'make vendor' and commit the result."
+            exit 1
+          fi

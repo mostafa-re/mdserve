@@ -27,7 +27,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable   # newest patch release: its standard library ships in the binary
 
       - name: Build
         env:
