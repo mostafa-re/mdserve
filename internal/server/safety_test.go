@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -193,6 +194,44 @@ func TestGuardHost(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		if rec.Code != want {
 			t.Errorf("Host %q: status %d, want %d", host, rec.Code, want)
+		}
+	}
+}
+
+var reScript = regexp.MustCompile(`<script\b[^>]*>`)
+
+func TestReaderOnlyRunsItsOwnScripts(t *testing.T) {
+	srv, _ := newTestServer(t)
+	seen := map[string]bool{}
+	for _, target := range []string{"/", "/guide/intro.md"} {
+		rec := get(t, srv, target)
+		m := regexp.MustCompile(`script-src 'nonce-([^']{16,})'`).FindStringSubmatch(rec.Header().Get("Content-Security-Policy"))
+		if m == nil {
+			t.Fatalf("%s: no script nonce in CSP %q", target, rec.Header().Get("Content-Security-Policy"))
+		}
+		if seen[m[1]] {
+			t.Error("nonce reused across responses")
+		}
+		seen[m[1]] = true
+		for _, tag := range reScript.FindAllString(rec.Body.String(), -1) {
+			if !strings.Contains(tag, `nonce="`+m[1]+`"`) {
+				t.Errorf("%s: script without the nonce: %s", target, tag)
+			}
+		}
+	}
+}
+
+// An HTML or SVG file from the docs opens in its own sandbox, so its scripts
+// can't act as the reader. PDFs are exempt: browsers refuse to show them sandboxed.
+func TestDocFilesSandboxed(t *testing.T) {
+	srv, dir := newTestServer(t)
+	for name, sandboxed := range map[string]bool{"demo.html": true, "pic.svg": true, "noext": true, "paper.pdf": false} {
+		mustWrite(t, filepath.Join(dir, name), "<html><script>1</script>")
+		for _, target := range []string{"/" + name, "/file?path=" + name} {
+			csp := get(t, srv, target).Header().Get("Content-Security-Policy")
+			if strings.HasPrefix(csp, "sandbox") != sandboxed || strings.Contains(csp, "allow-same-origin") {
+				t.Errorf("%s: CSP %q, want sandboxed=%v", target, csp, sandboxed)
+			}
 		}
 	}
 }
