@@ -47,6 +47,7 @@ type Server struct {
 	opts    Options
 	exclude []string // validated, lowercased copy of opts.Exclude (empty dropped)
 	page    string   // pageHTML with the per-server sentinels substituted
+	outRel  string   // lowercased relpath of a build output inside docDir, never read back
 	warned  sync.Map // relpaths of unreadable symlinks already reported
 }
 
@@ -96,8 +97,8 @@ func jsonString(s string) string {
 }
 
 // isExcluded reports whether a slash-separated path under docDir is off limits:
-// hidden (any segment starting with "." — .env, .git), build output (_site),
-// or matching an --exclude pattern: either the full relpath, or (for slashless patterns) any
+// hidden (any segment starting with "." — .env, .git), build output (_site, or
+// the running build's own), or matching an --exclude pattern: either the full relpath, or (for slashless patterns) any
 // single path segment — so "node_modules" prunes that dir and its whole subtree
 // at any depth, "*.private.md" matches by filename, "drafts/*" by path. Matching
 // is case-insensitive (patterns are lowercased in NewServer).
@@ -111,6 +112,9 @@ func (s *Server) isExcluded(rel string) bool {
 		if strings.HasPrefix(seg, ".") || seg == "_site" {
 			return true
 		}
+	}
+	if s.outRel != "" && (rel == s.outRel || strings.HasPrefix(rel, s.outRel+"/")) {
+		return true
 	}
 	for _, pat := range s.exclude {
 		if ok, _ := path.Match(pat, rel); ok {
@@ -389,12 +393,16 @@ func (s *Server) BuildStatic(outDir string) error {
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return err
 	}
+	if err := s.setOutput(outDir); err != nil {
+		return err
+	}
 	if err := web.CopyVendor(outDir); err != nil {
 		return err
 	}
 	if err := s.copyAssets(outDir); err != nil {
 		return err
 	}
+	tree := s.buildAPITree(s.docDir, "")
 	entries := s.flattenMtimes()
 	rels := make([]string, 0, len(entries))
 	for rel := range entries {
@@ -417,7 +425,7 @@ func (s *Server) BuildStatic(outDir string) error {
 		}
 		depth := strings.Count(rel, "/")
 		root := strings.Repeat("../", depth)
-		body := string(markdown.Render(raw))
+		body := s.rewriteLinks(string(markdown.Render(raw)), rel, tree)
 		shell := strings.NewReplacer("__ROOT__", root, "__TITLE__", htmlEsc.Replace(title)).Replace(web.BuildShell)
 		shell = strings.Replace(shell, "__BODY__", body, 1)
 		outPath := filepath.Join(outDir, filepath.FromSlash(rel)+".html")
@@ -428,7 +436,60 @@ func (s *Server) BuildStatic(outDir string) error {
 			return err
 		}
 	}
+	return s.writeIndex(outDir, tree)
+}
+
+// setOutput records where a build writes, so the build never reads its own
+// output back. The docs directory itself is refused: copying an asset onto
+// itself would empty it.
+func (s *Server) setOutput(outDir string) error {
+	docs, err := filepath.EvalSymlinks(s.docDir)
+	if err != nil {
+		return err
+	}
+	out, err := filepath.Abs(outDir)
+	if err != nil {
+		return err
+	}
+	if out, err = filepath.EvalSymlinks(out); err != nil {
+		return err
+	}
+	docsInfo, err := os.Stat(docs)
+	if err != nil {
+		return err
+	}
+	outInfo, err := os.Stat(out)
+	if err != nil {
+		return err
+	}
+	if os.SameFile(docsInfo, outInfo) {
+		return fmt.Errorf("output directory %s is the docs directory; choose another", outDir)
+	}
+	s.outRel = ""
+	if rel, err := filepath.Rel(docs, out); err == nil && filepath.IsLocal(rel) {
+		s.outRel = strings.ToLower(filepath.ToSlash(rel))
+	}
 	return nil
+}
+
+// writeIndex makes the site root open the default doc (or the landing doc when
+// that is missing). It redirects rather than copies, so the doc's relative links
+// keep working. An index.html of the docs' own wins.
+func (s *Server) writeIndex(outDir string, tree []apiNode) error {
+	if f, _, err := s.openPath("index.html"); err == nil {
+		return f.Close()
+	}
+	doc := docFor(tree, path.Clean("/" + s.opts.DefaultDoc)[1:])
+	if doc == "" {
+		doc = landing(tree)
+	}
+	if doc == "" {
+		return nil
+	}
+	to := html.EscapeString(relURL("", doc+".html", ""))
+	page := `<!doctype html><meta charset="utf-8"><title>mdserve</title>` +
+		`<meta http-equiv="refresh" content="0; url=` + to + `"><a href="` + to + `">Open the docs</a>` + "\n"
+	return os.WriteFile(filepath.Join(outDir, "index.html"), []byte(page), 0o644)
 }
 
 // copyAssets mirrors every non-Markdown file under docDir into outDir (same
