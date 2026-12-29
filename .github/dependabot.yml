@@ -1,0 +1,20 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The embedded front-end libraries. A version bump here fails CI until
+  # `make vendor` copies the new files in.
+  - package-ecosystem: npm
+    directory: /internal/web
+    schedule:
+      interval: monthly
+    ignore:
+      # majors change APIs the reader uses; security fixes still come through
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
