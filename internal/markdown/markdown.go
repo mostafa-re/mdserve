@@ -67,7 +67,19 @@ var (
 // line set, recording them for inline reference-link resolution.
 func (r *renderer) collectRefs(lines []string) []string {
 	out := lines[:0:0]
+	fence := "" // the open code fence; definitions inside one are just code
 	for _, ln := range lines {
+		if m := reFence.FindStringSubmatch(ln); m != nil {
+			if fence == "" && isFence(ln) {
+				fence = m[2]
+			} else if fence != "" && m[3] == "" && strings.HasPrefix(m[2], fence) {
+				fence = ""
+			}
+		}
+		if fence != "" {
+			out = append(out, ln)
+			continue
+		}
 		if m := reRefDef.FindStringSubmatch(ln); m != nil {
 			label := strings.ToLower(strings.TrimSpace(m[1]))
 			title := unescapePunct(m[3] + m[4] + m[5])
