@@ -2,28 +2,28 @@
 class Mdserve < Formula
   desc "Zero-dependency Markdown docs server and static site builder"
   homepage "https://github.com/mostafa-re/mdserve"
-  version "0.8.0"
+  version "0.9.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/mostafa-re/mdserve/releases/download/v0.8.0/mdserve_v0.8.0_darwin_arm64.tar.gz"
-      sha256 "0d826e8a28d0737f0316afd15caf4e3e0cc2d07d5ed328860b33411a15c63e43"
+      url "https://github.com/mostafa-re/mdserve/releases/download/v0.9.0/mdserve_v0.9.0_darwin_arm64.tar.gz"
+      sha256 "5c9fe2da5ab99b9d70c6b4bed76e9159da6871350c46307fb1063ccbf5da4d99"
     end
     on_intel do
-      url "https://github.com/mostafa-re/mdserve/releases/download/v0.8.0/mdserve_v0.8.0_darwin_amd64.tar.gz"
-      sha256 "19a13f02a1e4d242f7b08578c5f7779cc8dd69d1bcb65a50da04e02cd322ce8a"
+      url "https://github.com/mostafa-re/mdserve/releases/download/v0.9.0/mdserve_v0.9.0_darwin_amd64.tar.gz"
+      sha256 "8bb85bf4193876216be0650c6f261518e04b9a0a06da0f4f7ecf4e4568d6b8fc"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/mostafa-re/mdserve/releases/download/v0.8.0/mdserve_v0.8.0_linux_arm64.tar.gz"
-      sha256 "64575d75422c2dc931161b32aaf77a7e0bfaa1c2bb5654c18da447bd3570c483"
+      url "https://github.com/mostafa-re/mdserve/releases/download/v0.9.0/mdserve_v0.9.0_linux_arm64.tar.gz"
+      sha256 "06359c5ce47334cf9bb8ef68c2c6a307fdcba71275747d9d4f30454419485f5b"
     end
     on_intel do
-      url "https://github.com/mostafa-re/mdserve/releases/download/v0.8.0/mdserve_v0.8.0_linux_amd64.tar.gz"
-      sha256 "326a2a08b8aa9d9d9f00bfab706d3e771e4e0771e32b6956273d5b0f6273c5ee"
+      url "https://github.com/mostafa-re/mdserve/releases/download/v0.9.0/mdserve_v0.9.0_linux_amd64.tar.gz"
+      sha256 "a36de8235a9a16ff30b48699d3f42d111d8801f016d0b7bb04095fe208b31d20"
     end
   end
 
