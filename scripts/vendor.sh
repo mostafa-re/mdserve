@@ -19,6 +19,7 @@ for dep in $deps; do
 done
 
 cp "$tmp/marked/marked.min.js" "$assets/"
+cp "$tmp/marked-footnote/dist/index.umd.js" "$assets/marked-footnote.umd.js"
 cp "$tmp/mermaid/dist/mermaid.min.js" "$assets/"
 
 hljs="$tmp/@highlightjs/cdn-assets"

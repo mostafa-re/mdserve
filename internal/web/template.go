@@ -334,6 +334,7 @@ mark.find.cur{background:#ff9f43;color:#000;box-shadow:0 0 0 2px #e07b1e}
 </aside>
 
 <script nonce="__NONCE__" src="/vendor/marked.min.js"></script>
+<script nonce="__NONCE__" src="/vendor/marked-footnote.umd.js"></script>
 <script nonce="__NONCE__" src="/vendor/highlight.min.js"></script>
 <script nonce="__NONCE__" src="/vendor/mermaid.min.js"></script>
 <script nonce="__NONCE__" src="/vendor/katex.min.js"></script>
@@ -384,6 +385,7 @@ function tagDir(root){
 }
 
 marked.setOptions({ gfm:true, breaks:false, headerIds:false, mangle:false });
+marked.use(markedFootnote());
 // GitHub alerts: a quote whose first line is only [!NOTE] (or TIP, …), with
 // content after it. Same markup as internal/markdown emits for the static build.
 marked.use({ renderer:{ blockquote(html){
@@ -523,7 +525,7 @@ async function openFile(relpath, keepScroll, anchor){
   if($("#findbar").classList.contains("show")) runFind($("#find-in").value);
   setTimeout(()=>{ layoutPage(); applyTransform();
     if(!keepScroll) applyRatio(savedRatio(relpath));
-    if(anchor) scrollToEl(document.getElementById(decodePath(anchor.slice(1))));
+    if(anchor) scrollToEl(byFragment(anchor));
     updateProgress(); updateFab(); }, 80);
 }
 function crumb(relpath){
@@ -532,6 +534,16 @@ function crumb(relpath){
   $("#crumb").innerHTML = (parts.length? esc(parts.join(" / "))+" / ":"") + "<b>"+esc(file)+"</b>";
 }
 const esc = s => s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+// the element a "#fragment" names; footnote ids keep their %-escapes
+const byFragment = f => document.getElementById(f.slice(1)) || document.getElementById(decodePath(f.slice(1)));
+// headings of the doc itself, and their text without footnote numbers
+const headings = sel => [...page.querySelectorAll(sel)].filter(h=>!h.closest(".footnotes"));
+function headingText(h){
+  const c = h.cloneNode(true);
+  c.querySelectorAll("[data-footnote-ref]").forEach(e=>e.remove());
+  return c.textContent;
+}
 
 /* code blocks -> mermaid / highlight, headings, links, math, tables */
 function enhance(relpath){
@@ -577,8 +589,8 @@ function enhance(relpath){
     mathWalk(page, s => s.split(PH).join("$"));
   }catch(e){}
   const seen={};
-  page.querySelectorAll("h1,h2,h3,h4").forEach(h=>{
-    let id = slug(h.textContent);
+  headings("h1,h2,h3,h4").forEach(h=>{
+    let id = slug(headingText(h));
     if(seen[id]!=null){ seen[id]++; id=id+"-"+seen[id]; } else seen[id]=0;
     h.id = id;
   });
@@ -586,10 +598,7 @@ function enhance(relpath){
     const href = a.getAttribute("href");
     if(href.startsWith("#")){
       a.onclick = e=>{ e.preventDefault();
-        const id = decodePath(href.slice(1));
-        const t = document.getElementById(id)
-               || [...page.querySelectorAll("[id]")].find(el=>el.id===id);
-        scrollToEl(t);
+        scrollToEl(byFragment(href));
       };
     } else {
       const local = localURL(href, relpath);
@@ -757,11 +766,11 @@ function closeFind(){ $("#findbar").classList.remove("show"); clearFind(); }
 /* ---------- outline + scrollspy ---------- */
 function buildOutline(){
   toc.innerHTML = "";
-  const hs = [...page.querySelectorAll("h1,h2,h3")];
+  const hs = headings("h1,h2,h3");
   if(!hs.length){ toc.innerHTML='<div style="padding:10px;color:var(--faint);font-size:12px">No headings</div>'; }
   hs.forEach(h=>{
     const a=document.createElement("a");
-    a.textContent=h.textContent; a.href="#"+h.id;
+    a.textContent=headingText(h); a.href="#"+h.id;
     a.setAttribute("dir","auto"); // RTL headings get an RTL outline entry
     a.className = h.tagName==="H2"?"lvl2":h.tagName==="H3"?"lvl3":"";
     a.onclick=e=>{e.preventDefault(); scrollToEl(h);};

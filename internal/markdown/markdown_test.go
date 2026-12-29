@@ -135,6 +135,26 @@ func TestNotAlerts(t *testing.T) {
 	}
 }
 
+// The markup matches marked-footnote's, which renders the live reader.
+func TestFootnotes(t *testing.T) {
+	src := "One[^1], two[^note], again[^1].\n\n- in a list[^1]\n\n[^note]: Second *note*.\n[^1]: First.\n\n    More.\n\n[^unused]: x\n\nEnd."
+	contains(t, src,
+		`One<sup><a id="footnote-ref-1" href="#footnote-1" data-footnote-ref aria-describedby="footnote-label">1</a></sup>, two`,
+		`<sup><a id="footnote-ref-note" href="#footnote-note" data-footnote-ref aria-describedby="footnote-label">2</a></sup>`,
+		`again<sup><a id="footnote-ref-1-2" href="#footnote-1"`,
+		`in a list<sup><a id="footnote-ref-1-3" href="#footnote-1"`,
+		"<p>End.</p>\n<section class=\"footnotes\" data-footnotes>\n<h2 id=\"footnote-label\" class=\"sr-only\">Footnotes</h2>\n<ol>\n<li id=\"footnote-1\">\n<p>First.</p>\n<p>More. <a href=\"#footnote-ref-1\" data-footnote-backref",
+		`<a href="#footnote-ref-1-2" data-footnote-backref aria-label="Back to reference 1">↩<sup>2</sup></a>`,
+		"<li id=\"footnote-note\">\n<p>Second <em>note</em>. <a href=\"#footnote-ref-note\"",
+	)
+	absent(t, src, "unused", "[^")
+	contains(t, "Undefined[^x].", "Undefined[^x].")
+	contains(t, "`[^1]`\n\n[^1]: x", "<code>[^1]</code>")
+	contains(t, "# Title[^1]\n\n[^1]: x", `<h1 id="title">Title<sup>`)
+	// notes that cite each other must terminate
+	contains(t, "a[^a]\n\n[^a]: see[^b]\n[^b]: see[^a]", `<li id="footnote-b">`)
+}
+
 func TestThematicBreak(t *testing.T) {
 	contains(t, "a\n\n---\n\nb", "<hr>")
 	contains(t, "***", "<hr>")

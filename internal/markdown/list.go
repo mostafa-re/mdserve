@@ -109,7 +109,7 @@ func (r *renderer) list(lines []string, start int) int {
 // link refs, heading IDs, and tightness, and trims the trailing newline so a
 // single-paragraph tight item reads as <li>text</li>.
 func (r *renderer) renderItem(lines []string) string {
-	sub := &renderer{refs: r.refs, ids: r.ids, tight: r.tight, inItem: true}
+	sub := &renderer{refs: r.refs, notes: r.notes, ids: r.ids, tight: r.tight, inItem: true}
 	sub.blocks(lines)
 	return strings.TrimRight(sub.b.String(), "\n")
 }

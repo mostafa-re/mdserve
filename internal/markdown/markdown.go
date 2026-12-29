@@ -5,7 +5,7 @@
 //
 // Supported: ATX & setext headings (with auto IDs), paragraphs, GFM tables,
 // fenced & indented code, ordered/unordered/nested/task lists, blockquotes,
-// GitHub alerts (`> [!NOTE]`), thematic breaks, links (inline + reference), images, autolinks (angle and
+// GitHub alerts (`> [!NOTE]`), footnotes, thematic breaks, links (inline + reference), images, autolinks (angle and
 // bare URLs/emails), emphasis/strong/strikethrough, inline code, hard line
 // breaks, backslash escapes, and pass-through of raw block & inline HTML. Math
 // (`$…$`, `$$…$$`) is left as text for KaTeX to render in the browser, matching
@@ -30,18 +30,20 @@ func Render(src []byte) []byte {
 		text = strings.NewReplacer("\x00", "�", "\x01", "�").Replace(text)
 	}
 	lines := strings.Split(text, "\n")
-	r := &renderer{refs: map[string]linkRef{}, ids: map[string]int{}}
+	r := &renderer{refs: map[string]linkRef{}, ids: map[string]int{}, notes: &footnotes{defs: map[string][]string{}, refs: map[string]int{}}}
 	lines = r.collectRefs(lines)
 	r.blocks(lines)
+	r.footnoteSection()
 	return []byte(r.b.String())
 }
 
 type renderer struct {
 	b      strings.Builder
 	refs   map[string]linkRef // link reference definitions, keyed by lowercased label
-	ids    map[string]int     // heading slug -> times seen, for id de-duplication
-	tight  bool               // inside a tight list: render item paragraphs without <p>
-	inItem bool               // inside a list item: an ordered sublist may start at any number
+	notes  *footnotes
+	ids    map[string]int // heading slug -> times seen, for id de-duplication
+	tight  bool           // inside a tight list: render item paragraphs without <p>
+	inItem bool           // inside a list item: an ordered sublist may start at any number
 }
 
 type linkRef struct{ url, title string }
@@ -63,12 +65,13 @@ var (
 	htmlBlockRe = regexp.MustCompile(`(?i)^ {0,3}(</?(?:address|article|aside|base|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|nav|noframes|ol|optgroup|option|p|param|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t/>]|$)|<!--|<\?|<![a-zA-Z]|<!\[CDATA\[)`)
 )
 
-// collectRefs strips link reference definitions ([id]: url "title") out of the
-// line set, recording them for inline reference-link resolution.
+// collectRefs strips link reference definitions ([id]: url "title") and footnote
+// definitions ([^id]: text) out of the line set, recording them for inline use.
 func (r *renderer) collectRefs(lines []string) []string {
 	out := lines[:0:0]
 	fence := "" // the open code fence; definitions inside one are just code
-	for _, ln := range lines {
+	for i := 0; i < len(lines); i++ {
+		ln := lines[i]
 		if m := reFence.FindStringSubmatch(ln); m != nil {
 			if fence == "" && isFence(ln) {
 				fence = m[2]
@@ -78,6 +81,10 @@ func (r *renderer) collectRefs(lines []string) []string {
 		}
 		if fence != "" {
 			out = append(out, ln)
+			continue
+		}
+		if next, ok := r.notes.collect(lines, i); ok {
+			i = next - 1
 			continue
 		}
 		if m := reRefDef.FindStringSubmatch(ln); m != nil {
@@ -188,6 +195,7 @@ func (r *renderer) headingID(text string) (id, clean string) {
 // slugs): inline images dropped, link/reference text kept, code/emphasis markers
 // and raw HTML tags removed.
 func headingPlain(s string) string {
+	s = reNoteAny.ReplaceAllString(s, "")
 	s = reStripImg.ReplaceAllString(s, "")
 	s = reStripLink.ReplaceAllString(s, "$1")
 	s = reStripRef.ReplaceAllString(s, "$1")
