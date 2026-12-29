@@ -176,7 +176,7 @@ func (s *Server) isExcluded(rel string) bool {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch p := r.URL.Path; {
 	case p == "/" || p == "/index.html":
-		s.servePage(w)
+		s.servePage(w, http.StatusOK)
 	case p == "/favicon.svg" || p == "/favicon.ico":
 		w.Header().Set("Content-Type", "image/svg+xml")
 		w.Header().Set("Cache-Control", "public, max-age=86400")
@@ -200,12 +200,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		f, info, err := s.openPath(p)
 		if err != nil {
-			http.NotFound(w, r)
+			if strings.EqualFold(path.Ext(p), ".md") {
+				s.servePage(w, http.StatusNotFound) // it explains, and offers the other docs
+			} else {
+				http.NotFound(w, r)
+			}
 			return
 		}
 		defer f.Close()
 		if info.IsDir() || strings.EqualFold(path.Ext(p), ".md") {
-			s.servePage(w)
+			s.servePage(w, http.StatusOK)
 		} else {
 			serveAsset(w, r, f, info)
 		}
@@ -220,10 +224,11 @@ func scriptPolicy(nonce string) string {
 // servePage writes the reader shell. Its CSP lets only the shell's own scripts
 // run, so JavaScript inside a Markdown file (raw HTML) stays inert: a doc from
 // someone else's repo can't read the other docs.
-func (s *Server) servePage(w http.ResponseWriter) {
+func (s *Server) servePage(w http.ResponseWriter, status int) {
 	nonce := rand.Text()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", scriptPolicy(nonce))
+	w.WriteHeader(status)
 	_, _ = io.WriteString(w, strings.ReplaceAll(s.page, "__NONCE__", nonce))
 }
 
