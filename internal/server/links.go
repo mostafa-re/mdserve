@@ -88,7 +88,7 @@ func landing(nodes []apiNode) string {
 }
 
 var (
-	reLinkTag  = regexp.MustCompile(`(?i)<(?:a|img|source|video|audio)\s[^>]*>`)
+	reLinkTag  = regexp.MustCompile(`(?i)<(?:a|img|source|video|audio|doc-iframe)\s[^>]*>`)
 	reLinkAttr = regexp.MustCompile(`(?i)(\s(?:href|src|poster)=)("[^"]*"|'[^']*')`)
 )
 
