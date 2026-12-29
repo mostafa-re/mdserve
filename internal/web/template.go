@@ -35,7 +35,7 @@ const PageHTML = `<!doctype html>
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  font-family:"Vazirmatn",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   background:var(--app-bg); color:var(--ink);
   display:flex; overflow:hidden; transition:background var(--speed);
 }
@@ -94,7 +94,7 @@ body[data-font="sans"]{--read-font:"Noto Sans Arabic",-apple-system,BlinkMacSyst
 }
 .filter{flex:1;margin:0;position:relative}
 .filter input{width:100%;border:1px solid var(--border);background:var(--paper);color:var(--ink);
-  border-radius:8px;padding:7px 26px 7px 30px;font-size:13px;outline:none;transition:border-color .12s}
+  border-radius:8px;padding:7px 26px 7px 30px;font:inherit;font-size:13px;outline:none;transition:border-color .12s}
 .filter input::placeholder{color:var(--faint)}
 .filter input:focus{border-color:var(--accent-soft)}
 .filter .sicon{position:absolute;left:9px;top:50%;transform:translateY(-50%);width:14px;height:14px;
@@ -104,8 +104,30 @@ body[data-font="sans"]{--read-font:"Noto Sans Arabic",-apple-system,BlinkMacSyst
   border:none;background:none;color:var(--faint);cursor:pointer;display:none;align-items:center;justify-content:center;padding:0}
 .filter.has .clr{display:flex}
 .filter .clr svg{width:14px;height:14px}
+/* typing Arabic or Persian turns the whole box around */
+.filter input:dir(rtl){padding:7px 30px 7px 26px}
+.filter:has(input:dir(rtl)) .sicon{left:auto;right:9px}
+.filter:has(input:dir(rtl)) .clr{right:auto;left:7px}
 #tree{overflow:auto; padding:4px 8px 18px; flex:1}
-#tree .empty-filter{padding:10px 12px;color:var(--faint);font-size:12px}
+#tree .empty-filter{padding:34px 14px;color:var(--muted);font-size:13px;line-height:1.5;text-align:center;overflow-wrap:anywhere}
+#tree .empty-filter svg{width:34px;height:34px;color:var(--faint);display:block;margin:0 auto 8px}
+#tree .empty-filter small{display:block;color:var(--faint);font-size:12px;margin-top:3px}
+/* full-text matches, listed under the file names that match the filter */
+.node:not(.hide)~#results{margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
+#results .rail-title{padding:4px 8px;font-size:11px}
+#results button{display:block;width:100%;border:none;background:none;color:var(--ink);font:inherit;
+  text-align:start;cursor:pointer;border-radius:8px;padding:5px 8px}
+#results button:hover,#results button:focus-visible{background:var(--active)}
+#results .doc{display:flex;align-items:center;gap:7px;font-size:13.5px;margin-top:4px}
+#results .doc .ico{width:16px;height:16px;flex:none;color:var(--muted);opacity:.75}
+#results .doc .ico svg{width:16px;height:16px;display:block}
+#results .doc .name{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#results .doc .in{color:var(--faint);font-size:12px;font-weight:400;margin-inline-start:3px}
+#results .doc .count{flex:none;font-size:11px;color:var(--muted);background:var(--active);border-radius:9px;padding:1px 7px;font-variant-numeric:tabular-nums}
+#results .hit{font-size:12px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere;
+  width:auto;max-width:calc(100% - 15px);margin-inline-start:15px;border-start-start-radius:0;border-end-start-radius:0;border-inline-start:1px solid var(--border);padding:4px 9px}
+#results mark{background:#ffe08a;color:#000;border-radius:2px}
+[data-theme="dark"] #results mark{background:#6e5713;color:#fff}
 .node{user-select:none}
 .node.hide{display:none}
 .row{
@@ -249,7 +271,7 @@ body[data-font="sans"]{--read-font:"Noto Sans Arabic",-apple-system,BlinkMacSyst
   align-items:center;gap:2px;background:var(--rail-bg);border:1px solid var(--border);
   border-radius:10px;padding:5px 6px;box-shadow:var(--shadow)}
 #findbar.show{display:flex}
-#find-in{border:none;background:transparent;color:var(--ink);outline:none;font-size:13px;width:170px;padding:4px 8px}
+#find-in{border:none;background:transparent;color:var(--ink);outline:none;font:inherit;font-size:13px;width:170px;padding:4px 8px}
 #find-in::placeholder{color:var(--faint)}
 #find-count{font-size:12px;color:var(--muted);min-width:46px;text-align:center;font-variant-numeric:tabular-nums}
 mark.find{background:#ffe08a;color:#000;border-radius:2px;padding:0 1px}
@@ -283,8 +305,8 @@ mark.find.cur{background:#ff9f43;color:#000;box-shadow:0 0 0 2px #e07b1e}
   <div id="brand"><svg class="logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2f81f7"/><path d="M9 11h14M9 16h14M9 21h9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg><span class="name">mdserve</span><span class="cwd" id="rootname"></span></div>
   <div class="rail-top">
     <div class="filter">
-      <span class="sicon"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M440-160q-17 0-28.5-11.5T400-200v-240L161-745q-14-17-4-36t31-19h584q21 0 31 19t-4 36L560-440v240q0 17-11.5 28.5T520-160h-80Z"/></svg></span>
-      <input id="filter" type="text" placeholder="Filter docs  ( / )" spellcheck="false" autocomplete="off">
+      <span class="sicon"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M378-329q-108.16 0-183.08-75Q120-479 120-585t75-181q75-75 181.5-75t181 75Q632-691 632-584.85 632-542 618-502q-14 40-42 75l242 240q9 8.56 9 21.78T818-143q-9 9-22.22 9-13.22 0-21.78-9L533-384q-30 26-69.96 40.5Q423.08-329 378-329Zm-1-60q81.25 0 138.13-57.5Q572-504 572-585t-56.87-138.5Q458.25-781 377-781q-82.08 0-139.54 57.5Q180-666 180-585t57.46 138.5Q294.92-389 377-389Z"/></svg></span>
+      <input id="filter" type="text" dir="auto" aria-label="Search docs" placeholder="Search docs  ( / )" spellcheck="false" autocomplete="off">
       <button class="clr" id="b-clr" title="Clear"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M480-438 270-228q-9 9-21 9t-21-9q-9-9-9-21t9-21l210-210-210-210q-9-9-9-21t9-21q9-9 21-9t21 9l210 210 210-210q9-9 21-9t21 9q9 9 9 21t-9 21L522-480l210 210q9 9 9 21t-9 21q-9 9-21 9t-21-9L480-438Z"/></svg></button>
     </div>
   </div>
@@ -315,7 +337,7 @@ mark.find.cur{background:#ff9f43;color:#000;box-shadow:0 0 0 2px #e07b1e}
   </div>
   <div id="progress"></div>
   <div id="findbar">
-    <input id="find-in" type="text" placeholder="Find in page" spellcheck="false" autocomplete="off">
+    <input id="find-in" type="text" dir="auto" aria-label="Find in page" placeholder="Find in page" spellcheck="false" autocomplete="off">
     <span id="find-count">0/0</span>
     <button class="tbtn" id="find-prev" title="Previous (Shift+Enter)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M480-554 304-378q-9 9-21 8.5t-21-9.5q-9-9-9-21.5t9-21.5l197-197q9-9 21-9t21 9l198 198q9 9 9 21t-9 21q-9 9-21.5 9t-21.5-9L480-554Z"/></svg></button>
     <button class="tbtn" id="find-next" title="Next (Enter)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M469-358q-5-2-10-7L261-563q-9-9-8.5-21.5T262-606q9-9 21.5-9t21.5 9l175 176 176-176q9-9 21-8.5t21 9.5q9 9 9 21.5t-9 21.5L501-365q-5 5-10 7t-11 2q-6 0-11-2Z"/></svg></button>
@@ -354,6 +376,7 @@ const PATH = {
   panelClose: 'M663-380v-200q0-9.92-9.5-13.46Q644-597 637-590l-89 89q-9 9-9 21t9 21l89 89q7 7 16.5 3.46T663-380ZM180-120q-24.75 0-42.37-17.63Q120-155.25 120-180v-600q0-24.75 17.63-42.38Q155.25-840 180-840h600q24.75 0 42.38 17.62Q840-804.75 840-780v600q0 24.75-17.62 42.37Q804.75-120 780-120H180Zm207-60h393v-600H387v600Z',
   panelOpen: 'M527-580v200q0 9.92 9.5 13.46Q546-363 553-370l89-89q9-9 9-21t-9-21l-89-89q-7-7-16.5-3.46T527-580ZM180-120q-24.75 0-42.37-17.63Q120-155.25 120-180v-600q0-24.75 17.63-42.38Q155.25-840 180-840h600q24.75 0 42.38 17.62Q840-804.75 840-780v600q0 24.75-17.62 42.37Q804.75-120 780-120H180Zm207-60h393v-600H387v600Z',
   full: 'M180-180h103q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150q-12.75 0-21.37-8.63Q120-137.25 120-150v-133q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v103Zm600 0v-103q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v133q0 12.75-8.62 21.37Q822.75-120 810-120H677q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h103ZM180-780v103q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-133q0-12.75 8.63-21.38Q137.25-840 150-840h133q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H180Zm600 0H677q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h133q12.75 0 21.38 8.62Q840-822.75 840-810v133q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-103Z',
+  noMatch: 'm270-245 57 57q5 5 11.5 4.5T350-189q5-5 5-11.5t-5-11.5l-58-57 60-60q5-5 5-11.5t-5-11.5q-5-5-11.5-5t-11.5 5l-59 59-59-59q-5-5-11-5t-11 5q-5 5-5 11.5t5 11.5l58 59-58 58q-5 5-5 12t5 12q5 5 12 5t12-5l57-57ZM136-136q-56-56-56-134t56-134q56-56 134-56t134 56q56 56 56 134t-56 134q-56 56-134 56t-134-56Zm437-247q-14 11-31.5 21.5T508-344q-5-14-11-28.5T483-399q54-21 91.5-69.5T612-584q0-81-57-138.5T417-780q-82 0-139.5 57.5T220-584q0 17 3.5 35.5T232-517q-13 2-29 6.5T174-500q-7-18-10.5-40t-3.5-44q0-107 75-181.5T417-840q106 0 180.5 75T672-584q0 43-15 85t-41 73l242 240q9 9 9 22t-9 22q-9 9-22 9t-22-9L573-383Z',
   fullExit: 'M253-253H150q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h133q12.75 0 21.38 8.62Q313-295.75 313-283v133q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-103Zm454 0v103q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-133q0-12.75 8.63-21.38Q664.25-313 677-313h133q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H707ZM253-707v-103q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v133q0 12.75-8.62 21.37Q295.75-647 283-647H150q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h103Zm454 0h103q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H677q-12.75 0-21.37-8.63Q647-664.25 647-677v-133q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v103Z'
 };
 const ICONS = {
@@ -410,6 +433,7 @@ async function loadTree(){
   $("#tree").innerHTML = "";
   $("#tree").appendChild(renderNodes(data.tree));
   highlightActive();
+  if(filterEl.value) filterTree(filterEl.value);
   if(!state.path){
     const direct = location.pathname!=="/" && location.pathname!=="/index.html" ? decodePath(location.pathname) : "";
     const want = docInTree(normalizePath(bootTarget), data.tree) || (direct && docInTree(normalizePath(direct), data.tree))
@@ -496,7 +520,8 @@ const cssEsc = s => s.replace(/["\\]/g, "\\$&");
 // marked turns leading tabs into spaces, which would break a copied Makefile, so
 // tabs inside fenced code travel as a private-use character (\x60 is a backtick)
 const TAB = "\uE000", FENCED = /^ {0,3}(\x60{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1/gm;
-async function openFile(relpath, keepScroll, anchor){
+// anchor scrolls to a heading; hit jumps to that match of the find bar's text
+async function openFile(relpath, keepScroll, anchor, hit){
   if(state.path && state.path!==relpath) saveScrollNow();
   const prevRatio = keepScroll ? viewport.scrollTop / Math.max(1, viewport.scrollHeight) : 0;
   let md;
@@ -526,6 +551,7 @@ async function openFile(relpath, keepScroll, anchor){
   setTimeout(()=>{ layoutPage(); applyTransform();
     if(!keepScroll) applyRatio(savedRatio(relpath));
     if(anchor) scrollToEl(byFragment(anchor));
+    if(hit!=null && findMarks.length){ findIdx = Math.min(hit, findMarks.length-1); focusFind(); }
     updateProgress(); updateFab(); }, 80);
 }
 function crumb(relpath){
@@ -728,7 +754,7 @@ function clearFind(){
 }
 function runFind(q){
   clearFind(); q=(q||"").trim(); if(!q) return;
-  const rx=new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"gi");
+  const rx=new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s+"),"gi");
   const walker=document.createTreeWalker(page, NodeFilter.SHOW_TEXT, {
     acceptNode(n){
       if(!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
@@ -865,18 +891,18 @@ function toggleRail(id, key){
   setTimeout(()=>{ layoutPage(); applyTransform(); updateProgress(); }, 220);
 }
 
-/* ---------- sidebar filter ---------- */
+/* ---------- sidebar search: file names at once, then the text of every doc ---------- */
 function filterTree(q){
-  q = q.trim().toLowerCase();
-  const tree = $("#tree");
+  q = q.trim();
+  const tree = $("#tree"), low = q.toLowerCase();
   tree.querySelector(".empty-filter")?.remove();
   const nodes = tree.querySelectorAll(".node");
-  if(!q){ nodes.forEach(n=>n.classList.remove("hide")); return; }
+  if(!q){ nodes.forEach(n=>n.classList.remove("hide")); searchDocs("", 0); return; }
   nodes.forEach(n=>n.classList.add("hide"));
-  let hits = 0;
+  let names = 0;
   tree.querySelectorAll('.row[data-path]').forEach(row=>{
-    if(row.querySelector(".name").textContent.toLowerCase().includes(q)){
-      hits++;
+    if(row.querySelector(".name").textContent.toLowerCase().includes(low)){
+      names++;
       let n = row.parentElement;
       while(n && n !== tree){
         if(n.classList && n.classList.contains("node")){
@@ -886,8 +912,50 @@ function filterTree(q){
       }
     }
   });
-  if(!hits){ const d=document.createElement("div"); d.className="empty-filter";
-    d.textContent="No docs match “"+q+"”"; tree.appendChild(d); }
+  searchDocs(q, names);
+}
+let searchTimer = null, searchSeq = 0;
+function searchDocs(q, names){
+  const seq = ++searchSeq;
+  clearTimeout(searchTimer);
+  if(q.length < 2){ showResults(q, names, []); return; }
+  searchTimer = setTimeout(async ()=>{
+    let docs = [];
+    try{ docs = await (await fetch("/api/search?q="+encodeURIComponent(q))).json(); }catch(e){}
+    if(seq === searchSeq) showResults(q, names, docs);
+  }, 150);
+}
+function showResults(q, names, docs){
+  const tree = $("#tree");
+  $("#results")?.remove(); tree.querySelector(".empty-filter")?.remove();
+  const add = (parent, tag, cls, text) => {
+    const e = document.createElement(tag); e.className = cls; e.textContent = text||"";
+    e.dir = "auto"; parent.appendChild(e); return e;
+  };
+  if(q && !names && !docs.length){
+    const none = add(tree, "div", "empty-filter", "No docs match “"+q+"”");
+    none.insertAdjacentHTML("afterbegin", MS(PATH.noMatch));
+    add(none, "small", "", "Check the spelling, or try fewer words.");
+  }
+  if(!docs.length) return;
+  const box = document.createElement("div"); box.id = "results"; tree.appendChild(box);
+  add(box, "div", "rail-title", "In the text");
+  docs.forEach(d=>{
+    const open = n => { $("#find-in").value = q; $("#findbar").classList.add("show"); openFile(d.relpath, false, null, n); };
+    const row = add(box, "button", "doc"), dirs = d.relpath.split("/"), file = dirs.pop();
+    row.title = d.relpath;
+    row.innerHTML = '<span class="ico">'+ICONS.file+'</span>';
+    const name = add(row, "span", "name", file.replace(/\.md$/i,"")+" ");
+    if(dirs.length) add(name, "span", "in", dirs.join(" / "));
+    add(row, "span", "count", d.total);
+    row.querySelectorAll("[dir]").forEach(e=>e.removeAttribute("dir")); // the row's direction, from the name, rules them all
+    row.onclick = ()=>open(0);
+    d.hits.forEach(h=>{
+      const b = add(box, "button", "hit", h.before);
+      add(b, "mark", "", h.match); b.append(h.after);
+      b.onclick = ()=>open(h.n);
+    });
+  });
 }
 
 /* ---------- toolbar wiring ---------- */

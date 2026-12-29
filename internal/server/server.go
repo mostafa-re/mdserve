@@ -137,6 +137,7 @@ func (s *Server) isExcluded(rel string) bool {
 //	GET /                 → the reader shell (HTML)
 //	GET /api/tree         → JSON folder tree {root, rootPath, tree:[...]}
 //	GET /api/poll         → JSON {relpath: mtime} for live-reload
+//	GET /api/search?q=    → JSON matches in the text of every doc
 //	GET /raw?path=<rel>   → raw Markdown bytes (path-safe, .md only)
 //	GET /vendor/<name>    → embedded vendor asset
 //	GET /<path>           → reader for Markdown/directories, or a local asset
@@ -156,6 +157,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 	case p == "/api/poll":
 		writeJSON(w, s.flattenMtimes())
+	case p == "/api/search":
+		s.serveSearch(w, r)
 	case p == "/raw":
 		s.serveRaw(w, r)
 	case p == "/file":
@@ -429,12 +432,7 @@ func (s *Server) BuildStatic(outDir string) error {
 	}
 	sort.Strings(rels)
 	for _, rel := range rels {
-		f, _, err := s.openPath(rel)
-		if err != nil {
-			return err
-		}
-		raw, err := io.ReadAll(f)
-		f.Close()
+		raw, err := s.readDoc(rel)
 		if err != nil {
 			return err
 		}
