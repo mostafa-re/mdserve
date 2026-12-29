@@ -1,7 +1,10 @@
 package main
 
 import (
+	"flag"
 	"net"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -56,6 +59,65 @@ func TestIsNewer(t *testing.T) {
 	for _, c := range cases {
 		if got := isNewer(c.b, c.a); got != c.want {
 			t.Errorf("isNewer(%q, %q) = %v, want %v", c.b, c.a, got, c.want)
+		}
+	}
+}
+
+// --- path argument ---------------------------------------------------------
+
+func TestPathTarget(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"notes.md", "pic.png", ".hidden.md"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		arg, dir, doc string
+		ok            bool
+	}{
+		{dir, dir, "", true},
+		{filepath.Join(dir, "notes.md"), real, "notes.md", true},
+		{filepath.Join(dir, "pic.png"), "", "", false},
+		{filepath.Join(dir, ".hidden.md"), "", "", false},
+		{filepath.Join(dir, "nope.md"), "", "", false},
+	} {
+		d, doc, err := pathTarget(c.arg)
+		if (err == nil) != c.ok || (c.ok && (d != c.dir || doc != c.doc)) {
+			t.Errorf("pathTarget(%s) = %q, %q, %v", c.arg, d, doc, err)
+		}
+	}
+}
+
+func TestParseServeArgs(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.md")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		args []string
+		path string
+		open bool
+		ok   bool
+	}{
+		{nil, "", false, true},
+		{[]string{file}, file, false, true},
+		{[]string{file, "--open"}, file, true, true},
+		{[]string{"--open", file}, file, true, true},
+		{[]string{"--open", file, "--no-reload"}, file, true, true},
+		{[]string{file, "extra.md"}, "", false, false},
+	} {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		open := fs.Bool("open", false, "")
+		fs.Bool("no-reload", false, "")
+		got, err := parseWithPath(fs, c.args)
+		if (err == nil) != c.ok || (c.ok && (got != c.path || *open != c.open)) {
+			t.Errorf("%v: path %q open %v err %v", c.args, got, *open, err)
 		}
 	}
 }
