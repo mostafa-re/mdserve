@@ -104,3 +104,41 @@ func TestCheckLinks(t *testing.T) {
 		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// The static site is the live reader's own page, with the doc already in it and
+// its data in scripts, which a page opened from disk can load.
+func TestBuildIsTheReader(t *testing.T) {
+	srv, dir := newTestServer(t)
+	mustWrite(t, filepath.Join(dir, "rich.md"), "# Rich\n\nA&B <b>bold</b> $x$\n\n<!-- secret -->\n[//]: # (hidden)\n\n```mermaid\nflowchart LR\n```\n")
+	out := t.TempDir()
+	if err := srv.BuildStatic(out); err != nil {
+		t.Fatal(err)
+	}
+	nav := read(t, out, "vendor", "nav.js")
+	if !strings.Contains(nav, `"relpath":"guide/intro.md"`) || strings.Contains(nav, "mtime") {
+		t.Errorf("nav.js = %s", nav)
+	}
+	text := read(t, out, "vendor", "search.js")
+	if !strings.Contains(text, `"rich.md":"Rich\nA\u0026B bold $x$\n`) || strings.Contains(text, "secret") || strings.Contains(text, "hidden") {
+		t.Errorf("search.js = %s", text)
+	}
+	page := read(t, out, "guide", "intro.md.html")
+	for _, want := range []string{
+		`src="../vendor/nav.js"`, `root:"../"`, `doc:"guide/intro.md"`,
+		`id="tree"`, `id="toc"`, `id="filter"`, `id="b-theme"`, `id="findbar"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("static page missing %s", want)
+		}
+	}
+	if left := reSentinel.FindString(page); left != "" {
+		t.Errorf("sentinel %s left in page", left)
+	}
+	// libraries a doc doesn't need would only slow it down
+	rich := read(t, out, "rich.md.html")
+	for _, lib := range []string{"mermaid.min.js", "katex.min.js"} {
+		if strings.Contains(page, `src="../vendor/`+lib) || !strings.Contains(rich, `src="vendor/`+lib) {
+			t.Errorf("%s: want it in rich.md only", lib)
+		}
+	}
+}

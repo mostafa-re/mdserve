@@ -325,7 +325,7 @@ func runBuild(args []string) {
 	if *out == "" {
 		fatal(fmt.Errorf("build requires --out"))
 	}
-	srv, err := server.NewServer(server.Options{Dir: *dir, DefaultDoc: *defDoc, Exclude: exclude})
+	srv, err := server.NewServer(server.Options{Dir: *dir, DefaultDoc: *defDoc, Exclude: exclude, Version: versionString()})
 	if err != nil {
 		fatal(err)
 	}

@@ -6,6 +6,8 @@ package server
 import (
 	"bufio"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -15,7 +17,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -47,7 +52,7 @@ type Server struct {
 	docDir  string
 	opts    Options
 	exclude []string // validated, lowercased copy of opts.Exclude (empty dropped)
-	page    string   // pageHTML with the per-server sentinels substituted
+	page    string   // the live reader: web.PageHTML filled in, but for the nonce
 	outRel  string   // lowercased relpath of a build output inside docDir, never read back
 	warned  sync.Map // relpaths of unreadable symlinks already reported
 }
@@ -80,16 +85,43 @@ func NewServer(opts Options) (*Server, error) {
 		// stays directly fetchable via a differently-cased URL (e.g. Secret/x.md).
 		exclude = append(exclude, strings.ToLower(pat))
 	}
-	reload := "false"
-	if opts.Reload {
-		reload = "true"
+	s := &Server{docDir: abs, opts: opts, exclude: exclude}
+	s.page = s.fillPage(opts.Reload, "null", "/", "mdserve", "mdserve", "", []string{
+		"marked.min.js", "marked-footnote.umd.js", "highlight.min.js", "mermaid.min.js", "katex.min.js", "auto-render.min.js",
+	})
+	return s, nil
+}
+
+// fillPage fills in web.PageHTML. doc is the JSON name of the doc a static page
+// holds, with its HTML in body; the live reader has neither ("null"). root leads
+// to the site root, and libs are the vendor scripts to load.
+func (s *Server) fillPage(reload bool, doc, root, title, name, body string, libs []string) string {
+	var tags strings.Builder
+	for _, lib := range libs {
+		fmt.Fprintf(&tags, "<script nonce=\"__NONCE__\" src=\"%svendor/%s\"></script>\n", root, lib)
 	}
-	page := strings.NewReplacer(
-		"__RELOAD__", reload,
-		"__DEFAULT__", jsonString(opts.DefaultDoc),
-		"__VERSION__", html.EscapeString(opts.Version),
-	).Replace(web.PageHTML)
-	return &Server{docDir: abs, opts: opts, exclude: exclude, page: page}, nil
+	page := strings.Replace(web.PageHTML, "__LIBS__", tags.String(), 1)
+	if doc != "null" {
+		page = strings.NewReplacer(
+			"<style>\n"+web.ReaderCSS+"</style>", `<link rel="stylesheet" href="__ROOT__vendor/reader.css">`,
+			"<script nonce=\"__NONCE__\">\n"+web.ReaderJS+"</script>", `<script nonce="__NONCE__" src="__ROOT__vendor/reader.js"></script>`,
+			// The live reader sends its CSP as a header, which a file can't. A digest
+			// of the doc is a safe nonce: a doc can't contain its own.
+			`<meta charset="utf-8">`, `<meta charset="utf-8">`+"\n"+`<meta http-equiv="Content-Security-Policy" content="`+scriptPolicy("__NONCE__")+`">`,
+		).Replace(page)
+		sum := sha256.Sum256([]byte(doc + "\n" + body))
+		page = strings.ReplaceAll(page, "__NONCE__", base64.RawURLEncoding.EncodeToString(sum[:]))
+	}
+	return strings.NewReplacer(
+		"__RELOAD__", strconv.FormatBool(reload),
+		"__DEFAULT__", jsonString(s.opts.DefaultDoc),
+		"__VERSION__", html.EscapeString(s.opts.Version),
+		"__DOC__", doc,
+		"__ROOT__", root,
+		"__TITLE__", html.EscapeString(title),
+		"__NAME__", html.EscapeString(name),
+		"__BODY__", body,
+	).Replace(page)
 }
 
 func jsonString(s string) string {
@@ -163,7 +195,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveRaw(w, r)
 	case p == "/file":
 		s.serveFile(w, r)
-	case strings.HasPrefix(p, "/vendor/"):
+	case strings.HasPrefix(p, "/vendor/") && web.IsVendor(strings.TrimPrefix(p, "/vendor/")):
 		web.ServeVendor(w, r, strings.TrimPrefix(p, "/vendor/"))
 	default:
 		f, info, err := s.openPath(p)
@@ -180,13 +212,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// scriptPolicy is a CSP that runs only the scripts carrying nonce: the page's own.
+func scriptPolicy(nonce string) string {
+	return "script-src 'nonce-" + nonce + "'; object-src 'none'; base-uri 'none'"
+}
+
 // servePage writes the reader shell. Its CSP lets only the shell's own scripts
 // run, so JavaScript inside a Markdown file (raw HTML) stays inert: a doc from
 // someone else's repo can't read the other docs.
 func (s *Server) servePage(w http.ResponseWriter) {
 	nonce := rand.Text()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "script-src 'nonce-"+nonce+"'; object-src 'none'; base-uri 'none'")
+	w.Header().Set("Content-Security-Policy", scriptPolicy(nonce))
 	_, _ = io.WriteString(w, strings.ReplaceAll(s.page, "__NONCE__", nonce))
 }
 
@@ -406,9 +443,7 @@ func extractTitle(src []byte) string {
 	return ""
 }
 
-var htmlEsc = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
-
-// BuildStatic renders each .md under docDir to a standalone HTML page under
+// BuildStatic renders each .md under docDir into the reader page under
 // outDir, and copies the embedded vendor bundle alongside, so the result is a
 // fully-offline static site. Used by `mdserve build`.
 func (s *Server) BuildStatic(outDir string) error {
@@ -418,12 +453,14 @@ func (s *Server) BuildStatic(outDir string) error {
 	if err := s.setOutput(outDir); err != nil {
 		return err
 	}
-	if err := web.CopyVendor(outDir); err != nil {
-		return err
-	}
 	if err := s.copyAssets(outDir); err != nil {
 		return err
 	}
+	// after the docs' own files, so that none of them can replace a script
+	if err := web.CopyVendor(outDir); err != nil {
+		return err
+	}
+	name := filepath.Base(s.docDir)
 	tree := s.buildAPITree(s.docDir, "")
 	entries := s.flattenMtimes()
 	rels := make([]string, 0, len(entries))
@@ -431,6 +468,7 @@ func (s *Server) BuildStatic(outDir string) error {
 		rels = append(rels, rel)
 	}
 	sort.Strings(rels)
+	texts := map[string]string{}
 	for _, rel := range rels {
 		raw, err := s.readDoc(rel)
 		if err != nil {
@@ -443,17 +481,81 @@ func (s *Server) BuildStatic(outDir string) error {
 		depth := strings.Count(rel, "/")
 		root := strings.Repeat("../", depth)
 		body := s.rewriteLinks(string(markdown.Render(raw)), rel, tree)
-		shell := strings.NewReplacer("__ROOT__", root, "__TITLE__", htmlEsc.Replace(title)).Replace(web.BuildShell)
-		shell = strings.Replace(shell, "__BODY__", body, 1)
+		texts[rel] = plainText(body)
+		page := s.fillPage(false, jsonString(rel), root, title+" — "+name, name, body, libsFor(body))
 		outPath := filepath.Join(outDir, filepath.FromSlash(rel)+".html")
 		if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(outPath, []byte(shell), 0o644); err != nil {
+		if err := os.WriteFile(outPath, []byte(page), 0o644); err != nil {
 			return err
 		}
 	}
+	// All pages share the rest. The tree and the search text are scripts, not JSON,
+	// because a page opened from disk can't fetch.
+	vendor := filepath.Join(outDir, "vendor")
+	css := strings.ReplaceAll(web.ReaderCSS, "__ROOT__vendor/", "")
+	if err := os.WriteFile(filepath.Join(vendor, "reader.css"), []byte(css), 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(vendor, "reader.js"), []byte(web.ReaderJS), 0o644); err != nil {
+		return err
+	}
+	if err := writeScript(vendor, "nav.js", "MDNAV", map[string]any{"root": name, "tree": withoutMtimes(tree)}); err != nil {
+		return err
+	}
+	if err := writeScript(vendor, "search.js", "MDTEXT", texts); err != nil {
+		return err
+	}
 	return s.writeIndex(outDir, tree)
+}
+
+// libsFor lists the scripts a static page needs, so that a plain one doesn't
+// load megabytes of Mermaid.
+func libsFor(body string) []string {
+	libs := []string{"nav.js"}
+	if strings.Contains(body, "<pre>") {
+		libs = append(libs, "highlight.min.js")
+	}
+	if strings.Contains(body, "language-mermaid") {
+		libs = append(libs, "mermaid.min.js")
+	}
+	if strings.Contains(body, "$") || strings.Contains(body, `\(`) || strings.Contains(body, `\[`) {
+		libs = append(libs, "katex.min.js", "auto-render.min.js")
+	}
+	return libs
+}
+
+var (
+	reNotText = regexp.MustCompile(`(?is)<!--.*?(?:-->|$)|<script\b.*?</script\s*>|<style\b.*?</style\s*>|<[^>]*>`)
+	reBlanks  = regexp.MustCompile(`\s*\n\s*`)
+)
+
+// plainText is the text a reader sees in a rendered doc. Search uses it rather
+// than the Markdown source, whose comments are not meant for publishing.
+func plainText(body string) string {
+	text := html.UnescapeString(reNotText.ReplaceAllString(body, ""))
+	return strings.TrimSpace(reBlanks.ReplaceAllString(text, "\n"))
+}
+
+// writeScript writes a script that sets window.<name> to v.
+func writeScript(dir, file, name string, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, file), []byte("window."+name+"="+string(b)+";\n"), 0o644)
+}
+
+// withoutMtimes copies tree without file times, so rebuilding the same docs
+// gives the same site.
+func withoutMtimes(tree []apiNode) []apiNode {
+	out := slices.Clone(tree)
+	for i := range out {
+		out[i].Mtime = 0
+		out[i].Children = withoutMtimes(out[i].Children)
+	}
+	return out
 }
 
 // setOutput records where a build writes, so the build never reads its own

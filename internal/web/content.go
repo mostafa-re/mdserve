@@ -1,7 +1,7 @@
 package web
 
-// What the live reader (PageHTML) and the static build (BuildShell) have in
-// common, so a doc looks and behaves the same in both.
+// The parts of PageHTML that concern a doc's content: themes, styles, and the
+// buttons and zoom added to it.
 
 // themeCSS defines the three color themes.
 const themeCSS = `[data-theme="warm"]{
@@ -23,8 +23,7 @@ const themeCSS = `[data-theme="warm"]{
   --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.5);
 }`
 
-// alertCSS styles GitHub alerts (> [!NOTE] …) in both the live reader and the
-// static build. Icons are Material Symbols, masked so they take the alert color.
+// alertCSS styles GitHub alerts (> [!NOTE] …). Icons are Material Symbols, masked so they take the alert color.
 const alertCSS = `#page .markdown-alert{margin:1.2em 0;padding:.5em 1.1em;border-inline-start:4px solid var(--alert)}
 #page .markdown-alert>:last-child{margin-bottom:0}
 #page .markdown-alert-title+*{margin-top:0}

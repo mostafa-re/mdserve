@@ -200,6 +200,8 @@ func TestGuardHost(t *testing.T) {
 
 var reScript = regexp.MustCompile(`<script\b[^>]*>`)
 
+var reSentinel = regexp.MustCompile(`__[A-Z]+__`)
+
 func TestReaderOnlyRunsItsOwnScripts(t *testing.T) {
 	srv, _ := newTestServer(t)
 	seen := map[string]bool{}
@@ -232,6 +234,80 @@ func TestDocFilesSandboxed(t *testing.T) {
 			if strings.HasPrefix(csp, "sandbox") != sandboxed || strings.Contains(csp, "allow-same-origin") {
 				t.Errorf("%s: CSP %q, want sandboxed=%v", target, csp, sandboxed)
 			}
+		}
+	}
+}
+
+// A published doc may come from anyone too: its JavaScript must not run, and its
+// files must not replace the scripts that do.
+func TestBuildOnlyRunsItsOwnScripts(t *testing.T) {
+	srv, dir := newTestServer(t)
+	hostile := "# H\n\n<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n"
+	mustWrite(t, filepath.Join(dir, "a.md"), hostile)
+	mustWrite(t, filepath.Join(dir, "b.md"), hostile+"\nmore\n")
+	for _, name := range []string{"katex.min.js", "nav.js", "search.js", "reader.js", "reader.css"} {
+		mustWrite(t, filepath.Join(dir, "vendor", name), "evil")
+	}
+	build := func() string {
+		out := t.TempDir()
+		if err := srv.BuildStatic(out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	out := build()
+	reCSP := regexp.MustCompile(`<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-([\w-]{22,})'; object-src 'none'; base-uri 'none'">`)
+	seen := map[string]bool{}
+	for _, doc := range []string{"a.md.html", "b.md.html"} {
+		page := read(t, out, doc)
+		m := reCSP.FindStringSubmatchIndex(page)
+		if m == nil || m[0] > strings.Index(page, "<script") {
+			t.Fatalf("%s: no CSP ahead of the first script", doc)
+		}
+		nonce := page[m[2]:m[3]]
+		if seen[nonce] {
+			t.Error("two docs share a nonce, so one could name the other's")
+		}
+		seen[nonce] = true
+		for _, tag := range reScript.FindAllString(page, -1) {
+			if tag != "<script>" && !strings.Contains(tag, `nonce="`+nonce+`"`) {
+				t.Errorf("%s: script without the nonce: %s", doc, tag)
+			}
+		}
+		if n := strings.Count(page, "<script>"); n != 1 {
+			t.Errorf("%s: %d scripts without a nonce, want only the doc's own", doc, n)
+		}
+	}
+	for _, name := range []string{"katex.min.js", "nav.js", "search.js", "reader.js", "reader.css"} {
+		if read(t, out, "vendor", name) == "evil" {
+			t.Errorf("the docs replaced vendor/%s", name)
+		}
+	}
+	if read(t, out, "a.md.html") != read(t, build(), "a.md.html") {
+		t.Error("building the same docs twice gave different pages")
+	}
+	// nothing about the machine that built it
+	for _, f := range []string{"a.md.html", "vendor/nav.js", "vendor/search.js", "index.html"} {
+		if strings.Contains(read(t, out, f), dir) {
+			t.Errorf("%s contains the path of the docs folder", f)
+		}
+	}
+}
+
+// mdserve can preview a built site, whose vendor folder holds more than its own.
+func TestServesBuiltSite(t *testing.T) {
+	srv, _ := newTestServer(t)
+	out := t.TempDir()
+	if err := srv.BuildStatic(out); err != nil {
+		t.Fatal(err)
+	}
+	site, err := NewServer(Options{Dir: out})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"/README.md.html", "/vendor/reader.js", "/vendor/nav.js", "/vendor/katex.min.js"} {
+		if rec := get(t, site, p); rec.Code != http.StatusOK {
+			t.Errorf("%s: status %d", p, rec.Code)
 		}
 	}
 }

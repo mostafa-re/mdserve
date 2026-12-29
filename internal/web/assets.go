@@ -42,6 +42,13 @@ func vendorType(name string) string {
 	}
 }
 
+// IsVendor reports whether name is an embedded asset. Other /vendor/ URLs belong
+// to the docs, such as the extra files of a static build.
+func IsVendor(name string) bool {
+	info, err := fs.Stat(vendorSub, path.Clean("/" + name)[1:])
+	return err == nil && !info.IsDir()
+}
+
 // ServeVendor serves an embedded asset at /vendor/<name>. The name is cleaned so
 // a "../" can't escape the embedded tree (defense in depth — embed.FS is already
 // sandboxed).

@@ -1,7 +1,7 @@
-// Package web holds mdserve's embedded front-end: the single-page reader shell
-// and the static-build page shell (both as HTML template strings), plus the
-// embedded vendor bundle (marked, highlight.js, mermaid, KaTeX + fonts) served
-// at /vendor/. Keeping it all here lets the binary stay fully offline.
+// Package web holds mdserve's embedded front-end: the reader page (an HTML
+// template string) and the vendor bundle it uses (marked, highlight.js, mermaid,
+// KaTeX + fonts), served at /vendor/. Keeping it all here lets the binary stay
+// fully offline.
 package web
 
 // PageHTML is the single-page reader shell, ported from the standalone Python
@@ -13,21 +13,113 @@ package web
 //   - the sidebar carries an mdserve logo + title above the file filter
 //   - per-doc scroll position lives in localStorage (no server-side state API)
 //
-// The two sentinels __RELOAD__ and __DEFAULT__ are substituted per server in
-// NewServer (a JS boolean and the default-doc rel path). The doc tree, file
-// contents, and change polling come from /api/tree, /raw and /api/poll.
+// The live reader and every page of a static build are this same page. Live, it
+// loads the tree, file contents, and changes from /api/tree, /raw and /api/poll.
+// In a static build MDSERVE.doc names the doc, already rendered in #page, and the
+// tree and search text come from vendor/nav.js and vendor/search.js: scripts,
+// because a page opened from disk can't fetch. Package server fills in the
+// __SENTINELS__; __ROOT__ leads to the site root ("/" live).
 const PageHTML = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>mdserve</title>
+<title>__TITLE__</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232f81f7'/%3E%3Cpath d='M9 11h14M9 16h14M9 21h9' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
-<link id="hljs-theme" rel="stylesheet" href="/vendor/hljs-dark.css">
-<link rel="stylesheet" href="/vendor/katex.min.css">
-<script nonce="__NONCE__">window.MDSERVE={reload:__RELOAD__,defaultDoc:__DEFAULT__};</script>
+<link id="hljs-light" rel="stylesheet" href="__ROOT__vendor/hljs-theme.css">
+<link id="hljs-dark" rel="stylesheet" href="__ROOT__vendor/hljs-dark.css">
+<link rel="stylesheet" href="__ROOT__vendor/katex.min.css">
+<script nonce="__NONCE__">window.MDSERVE={reload:__RELOAD__,root:"__ROOT__",doc:__DOC__,defaultDoc:__DEFAULT__};</script>
 <style>
-:root{
+` + ReaderCSS + `</style>
+</head>
+<body data-theme="dark" data-font="sans">
+<script nonce="__NONCE__">
+// Before the first paint, so a page opens in the look last used. A page without
+// storage (a sandbox, or blocked cookies) still works; it just forgets.
+const store = (()=>{ try{ localStorage.getItem("x"); return localStorage; }catch(e){ return {getItem(){ return null; }, setItem(){}}; } })();
+const STATIC = window.MDSERVE.doc !== null, ROOT = window.MDSERVE.root;
+const NONCE = document.currentScript.nonce; // lets this page's scripts add another
+const narrow = matchMedia("(max-width:900px)");
+function paintTheme(t){
+  document.body.dataset.theme = t;
+  document.getElementById("hljs-light").disabled = t==="dark";
+  document.getElementById("hljs-dark").disabled = t!=="dark";
+}
+// a rail opens as it was left, but closed on a small screen, where it covers the page
+function setRail(id, key){
+  const el = document.getElementById(id), w = parseInt(store.getItem(key+"W"));
+  el.classList.toggle("collapsed", narrow.matches || store.getItem(key)==="1");
+  if(w) el.style.width = w+"px";
+}
+paintTheme(store.getItem("mdr-theme") || (STATIC && !matchMedia("(prefers-color-scheme: dark)").matches ? "warm" : "dark"));
+document.body.dataset.font = store.getItem("mdr-font") || "sans";
+</script>
+
+<aside id="sidebar">
+  <a id="brand"><svg class="logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2f81f7"/><path d="M9 11h14M9 16h14M9 21h9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg><span dir="auto" class="name">__NAME__</span><span class="cwd" id="rootname"></span></a>
+  <div class="rail-top">
+    <div class="filter">
+      <span class="sicon"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M378-329q-108.16 0-183.08-75Q120-479 120-585t75-181q75-75 181.5-75t181 75Q632-691 632-584.85 632-542 618-502q-14 40-42 75l242 240q9 8.56 9 21.78T818-143q-9 9-22.22 9-13.22 0-21.78-9L533-384q-30 26-69.96 40.5Q423.08-329 378-329Zm-1-60q81.25 0 138.13-57.5Q572-504 572-585t-56.87-138.5Q458.25-781 377-781q-82.08 0-139.54 57.5Q180-666 180-585t57.46 138.5Q294.92-389 377-389Z"/></svg></span>
+      <input id="filter" type="text" dir="auto" aria-label="Search docs" placeholder="Search docs  ( / )" spellcheck="false" autocomplete="off">
+      <button class="clr" id="b-clr" title="Clear"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M480-438 270-228q-9 9-21 9t-21-9q-9-9-9-21t9-21l210-210-210-210q-9-9-9-21t9-21q9-9 21-9t21 9l210 210 210-210q9-9 21-9t21 9q9 9 9 21t-9 21L522-480l210 210q9 9 9 21t-9 21q-9 9-21 9t-21-9L480-438Z"/></svg></button>
+    </div>
+  </div>
+  <div id="tree"></div>
+  <div id="sidefoot">mdserve <span class="v">__VERSION__</span></div>
+  <div class="rail-resize" title="Drag to resize"></div>
+</aside>
+<script nonce="__NONCE__">setRail("sidebar","mdr-side");</script>
+
+<section id="main">
+  <div id="toolbar">
+    <button class="tbtn" id="b-side" title="Toggle file list (Cmd/Ctrl B)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M663-380v-200q0-9.92-9.5-13.46Q644-597 637-590l-89 89q-9 9-9 21t9 21l89 89q7 7 16.5 3.46T663-380ZM180-120q-24.75 0-42.37-17.63Q120-155.25 120-180v-600q0-24.75 17.63-42.38Q155.25-840 180-840h600q24.75 0 42.38 17.62Q840-804.75 840-780v600q0 24.75-17.62 42.37Q804.75-120 780-120H180Zm207-60h393v-600H387v600Z"/></svg></button>
+    <div class="sep"></div>
+    <button class="tbtn" id="b-zout" title="Zoom out (Ctrl -)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M305-556q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h141q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H305Zm73 227q-108.16 0-183.08-75Q120-479 120-585t75-181q75-75 181.5-75t181 75Q632-691 632-584.85 632-542 618-502q-14 40-42 75l242 240q9 8.56 9 21.78T818-143q-9 9-22.22 9-13.22 0-21.78-9L533-384q-30 26-69.96 40.5Q423.08-329 378-329Zm-1-60q81.25 0 138.13-57.5Q572-504 572-585t-56.87-138.5Q458.25-781 377-781q-82.08 0-139.54 57.5Q180-666 180-585t57.46 138.5Q294.92-389 377-389Z"/></svg></button>
+    <span id="zoomlbl">100%</span>
+    <button class="tbtn" id="b-zin" title="Zoom in (Ctrl +)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M346-556h-52q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h52v-51q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v51h51q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5h-51v52q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-52Zm32 227q-108.16 0-183.08-75Q120-479 120-585t75-181q75-75 181.5-75t181 75Q632-691 632-584.85 632-542 618-502q-14 40-42 75l242 240q9 8.56 9 21.78T818-143q-9 9-22.22 9-13.22 0-21.78-9L533-384q-30 26-69.96 40.5Q423.08-329 378-329Zm-1-60q81.25 0 138.13-57.5Q572-504 572-585t-56.87-138.5Q458.25-781 377-781q-82.08 0-139.54 57.5Q180-666 180-585t57.46 138.5Q294.92-389 377-389Z"/></svg></button>
+    <button class="tbtn" id="b-zreset" title="Reset zoom to 100% (Ctrl 0)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M481-158q-131 0-225.5-94.5T161-478v-45l-61 61q-8 8-19 8t-19-8q-8-8-8-19.5t8-19.5l108-109q9-9 21-9t21 9l109 109q8 8 8 19t-8 19q-8 8-19.5 8t-19.5-8l-61-60v45q0 107 76.5 183.5T481-218q20 0 39-2.5t36-7.5q12-3 23.5 1.5T596-211q5 11 0 22t-17 15q-24 8-48.5 12t-49.5 4Zm-1-580q-20 0-39 2.5t-36 7.5q-12 3-24-1.5T364-745q-5-11 0-22.5t16-15.5q25-8 49.5-11.5T480-798q131 0 225.5 94.5T800-478v43l61-61q8-8 19-8t19 8q8 8 8 19.5t-8 19.5L791-348q-9 9-21 9t-21-9L641-456q-8-8-8-20t8-20q8-8 20-8t20 8l59 59v-41q0-107-76.5-183.5T480-738Z"/></svg></button>
+    <div class="sep"></div>
+    <button class="tbtn on" id="b-select" title="Select text"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M605-105q-19 9-38 2t-28-26L412-401 294-236q-13 18-33.5 11T240-254v-564q0-19 17-27t32 3l443 348q17 14 9.5 34T713-440H505l124 269q9 19 2 38t-26 28Z"/></svg></button>
+    <button class="tbtn" id="b-hand" title="Hand tool — drag to pan (H)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M402-40q-27 0-51.5-12.5T311-88L68-446q-6-9-4-20t10-18q17-15 39.5-19t44.57 13.19L280-397v-413q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v330h107v-410q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v410h107v-370q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v370h106v-290q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v580q0 63-43.5 106.5T690-40H402Z"/></svg></button>
+    <div class="sep"></div>
+    <button class="tbtn" id="b-theme" title="Cycle theme (warm / light / dark)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M480-120q-150 0-255-105T120-480q0-135 79.5-229T408-830q20-5 34-1t22 15q8 10 7.5 25t-8.5 35q-9 23-14 47t-5 49q0 90 63 153t153 63q25 0 48.5-4.5T754-461q22-8 38-7t26 9q10 8 13 23t-2 36q-27 121-121 200.5T480-120Z"/></svg></button>
+    <button class="tbtn" id="b-font" title="Reading font (serif / sans)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M304.5-174.58Q290-189.17 290-210v-490H130q-20.83 0-35.42-14.62Q80-729.24 80-750.12 80-771 94.58-785.5 109.17-800 130-800h420q20.83 0 35.42 14.62Q600-770.76 600-749.88q0 20.88-14.58 35.38Q570.83-700 550-700H390v490q0 20.83-14.62 35.42Q360.76-160 339.88-160q-20.88 0-35.38-14.58Zm360 0Q650-189.17 650-210v-290h-80q-20.83 0-35.42-14.62Q520-529.24 520-550.12q0-20.88 14.58-35.38Q549.17-600 570-600h260q20.83 0 35.42 14.62Q880-570.76 880-549.88q0 20.88-14.58 35.38Q850.83-500 830-500h-80v290q0 20.83-14.62 35.42Q720.76-160 699.88-160q-20.88 0-35.38-14.58Z"/></svg></button>
+    <button class="tbtn" id="b-full" title="Full screen"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M180-180h103q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150q-12.75 0-21.37-8.63Q120-137.25 120-150v-133q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v103Zm600 0v-103q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v133q0 12.75-8.62 21.37Q822.75-120 810-120H677q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h103ZM180-780v103q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-133q0-12.75 8.63-21.38Q137.25-840 150-840h133q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H180Zm600 0H677q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h133q12.75 0 21.38 8.62Q840-822.75 840-810v133q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-103Z"/></svg></button>
+    <button class="tbtn" id="b-print" title="Print / save as PDF"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M302-120q-24.75 0-42.37-17.63Q242-155.25 242-180v-116H140q-24.75 0-42.37-17.63Q80-331.25 80-356v-186q0-45.05 30.5-75.53Q141-648 186-648h588q45.05 0 75.53 30.47Q880-587.05 880-542v186q0 24.75-17.62 42.37Q844.75-296 820-296H718v116q0 24.75-17.62 42.37Q682.75-120 658-120H302Zm416-558H242v-102q0-24.75 17.63-42.38Q277.25-840 302-840h356q24.75 0 42.38 17.62Q718-804.75 718-780v102Zm21 185q12 0 21-9t9-21q0-12-9-21t-21-9q-12 0-21 9t-9 21q0 12 9 21t21 9ZM302-180h356v-192H302v192Z"/></svg></button>
+    <button class="tbtn" id="b-find" title="Find in page (Cmd/Ctrl F)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M378-329q-108.16 0-183.08-75Q120-479 120-585t75-181q75-75 181.5-75t181 75Q632-691 632-584.85 632-542 618-502q-14 40-42 75l242 240q9 8.56 9 21.78T818-143q-9 9-22.22 9-13.22 0-21.78-9L533-384q-30 26-69.96 40.5Q423.08-329 378-329Zm-1-60q81.25 0 138.13-57.5Q572-504 572-585t-56.87-138.5Q458.25-781 377-781q-82.08 0-139.54 57.5Q180-666 180-585t57.46 138.5Q294.92-389 377-389Z"/></svg></button>
+    <div id="crumb" dir="auto"></div>
+    <button class="tbtn" id="b-out" title="Toggle outline (Cmd/Ctrl \\)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M150-280q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h490q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150Zm0-170q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h490q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150Zm0-170q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h490q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150Zm659.5 340q-12.5 0-21-8.63-8.5-8.62-8.5-21.37 0-12 8.63-21 8.62-9 21.37-9 12 0 21 9t9 21.5q0 12.5-9 21t-21.5 8.5Zm0-170q-12.5 0-21-8.63-8.5-8.62-8.5-21.37 0-12 8.63-21 8.62-9 21.37-9 12 0 21 9t9 21.5q0 12.5-9 21t-21.5 8.5Zm0-170q-12.5 0-21-8.63-8.5-8.62-8.5-21.37 0-12 8.63-21 8.62-9 21.37-9 12 0 21 9t9 21.5q0 12.5-9 21t-21.5 8.5Z"/></svg></button>
+  </div>
+  <div id="progress"></div>
+  <div id="findbar">
+    <input id="find-in" type="text" dir="auto" aria-label="Find in page" placeholder="Find in page" spellcheck="false" autocomplete="off">
+    <span id="find-count">0/0</span>
+    <button class="tbtn" id="find-prev" title="Previous (Shift+Enter)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M480-554 304-378q-9 9-21 8.5t-21-9.5q-9-9-9-21.5t9-21.5l197-197q9-9 21-9t21 9l198 198q9 9 9 21t-9 21q-9 9-21.5 9t-21.5-9L480-554Z"/></svg></button>
+    <button class="tbtn" id="find-next" title="Next (Enter)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M469-358q-5-2-10-7L261-563q-9-9-8.5-21.5T262-606q9-9 21.5-9t21.5 9l175 176 176-176q9-9 21-8.5t21 9.5q9 9 9 21.5t-9 21.5L501-365q-5 5-10 7t-11 2q-6 0-11-2Z"/></svg></button>
+    <button class="tbtn" id="find-close" title="Close (Esc)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M480-438 270-228q-9 9-21 9t-21-9q-9-9-9-21t9-21l210-210-210-210q-9-9-9-21t9-21q9-9 21-9t21 9l210 210 210-210q9-9 21-9t21 9q9 9 9 21t-9 21L522-480l210 210q9 9 9 21t-9 21q-9 9-21 9t-21-9L480-438Z"/></svg></button>
+  </div>
+  <div id="viewport">
+    <div id="canvas"><div id="page">__BODY__</div></div>
+  </div>
+  <button id="fab-up" title="Go to top"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M450-686 223-459q-9 9-21 9t-21-9q-9-9-9-21t9-21l278-278q5-5 10-7t11-2q6 0 11 2t10 7l278 278q9 9 9 21t-9 21q-9 9-21 9t-21-9L510-686v496q0 13-8.5 21.5T480-160q-13 0-21.5-8.5T450-190v-496Z"/></svg></button>
+</section>
+
+<aside id="outline">
+  <div class="rail-resize" title="Drag to resize"></div>
+  <div class="rail-top"><span class="rail-title">Navigation</span></div>
+  <div id="toc"></div>
+</aside>
+<script nonce="__NONCE__">setRail("outline","mdr-out");</script>
+
+__LIBS__<script nonce="__NONCE__">
+` + ReaderJS + `</script>
+</body>
+</html>`
+
+// ReaderCSS and ReaderJS are the parts of PageHTML that never change. A static
+// build writes them once, as files that all its pages share.
+const ReaderCSS = `:root{
   --speed:.18s;
   --bar:50px;          /* shared top-bar height: toolbar + rail headers */
 }
@@ -44,10 +136,10 @@ svg{fill:currentColor}
 /* embedded Arabic/Persian faces — unicode-range-scoped so they apply ONLY to
    Arabic-script glyphs; Latin in the same line keeps the reading font below.
    Both are variable woff2 (one file covers every weight). */
-@font-face{font-family:"Vazirmatn";src:url("/vendor/fonts/Vazirmatn-arabic.woff2") format("woff2");
+@font-face{font-family:"Vazirmatn";src:url("__ROOT__vendor/fonts/Vazirmatn-arabic.woff2") format("woff2");
   font-weight:100 900;font-display:swap;
   unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+08A0-08FF,U+200C-200D,U+FB50-FDFF,U+FE70-FEFF}
-@font-face{font-family:"Noto Sans Arabic";src:url("/vendor/fonts/NotoSansArabic-arabic.woff2") format("woff2");
+@font-face{font-family:"Noto Sans Arabic";src:url("__ROOT__vendor/fonts/NotoSansArabic-arabic.woff2") format("woff2");
   font-weight:100 900;font-display:swap;
   unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+08A0-08FF,U+200C-200D,U+FB50-FDFF,U+FE70-FEFF}
 /* reading font, toggled by the toolbar (serif default, sans optional). The
@@ -59,9 +151,9 @@ body[data-font="sans"]{--read-font:"Noto Sans Arabic",-apple-system,BlinkMacSyst
 #sidebar{
   flex:none; width:264px; background:var(--rail-bg); border-right:1px solid var(--border);
   display:flex; flex-direction:column; overflow:hidden; position:relative;
-  transition:width var(--speed),margin var(--speed);
+  transition:width var(--speed),margin var(--speed),visibility var(--speed);
 }
-#sidebar.collapsed{width:0!important;margin-left:-1px;border:none}
+#sidebar.collapsed{width:0!important;margin-left:-1px;border:none;visibility:hidden}
 .collapsed .rail-resize{display:none}
 .rail-resize{position:absolute;top:0;bottom:0;width:6px;cursor:col-resize;z-index:7}
 .rail-resize:hover,.rail-resize.drag{background:var(--accent-soft)}
@@ -71,11 +163,11 @@ body[data-font="sans"]{--read-font:"Noto Sans Arabic",-apple-system,BlinkMacSyst
 #brand{
   height:var(--bar); flex:none; display:flex; align-items:center; gap:9px;
   padding:0 13px; border-bottom:1px solid var(--border);
-  font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; user-select:none;
+  font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; user-select:none; text-decoration:none;
 }
 #brand .logo{width:22px;height:22px;border-radius:6px;flex:none}
 #brand .logo rect{fill:var(--logo)}
-#brand .name{font-size:15px;letter-spacing:.01em}
+#brand .name{font-size:15px;letter-spacing:.01em;overflow:hidden;text-overflow:ellipsis}
 /* version footer pinned to the bottom of the sidebar (takes a sliver off the tree) */
 #sidefoot{flex:none;padding:7px 13px;border-top:1px solid var(--border);
   font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -132,8 +224,10 @@ body[data-font="sans"]{--read-font:"Noto Sans Arabic",-apple-system,BlinkMacSyst
 .node.hide{display:none}
 .row{
   display:flex; align-items:center; gap:7px; padding:5px 8px; border-radius:8px;
-  cursor:pointer; font-size:13.5px; color:var(--ink); white-space:nowrap; line-height:1.2;
+  cursor:pointer; font-family:inherit; font-size:13.5px; color:var(--ink); white-space:nowrap; line-height:1.2;
+  width:100%; border:none; background:none; text-align:start; text-decoration:none;
 }
+.row:focus-visible,#results button:focus-visible{outline:2px solid var(--sel-strong);outline-offset:-2px}
 .row:hover{background:rgba(0,0,0,.06)}
 [data-theme="dark"] .row:hover{background:rgba(255,255,255,.06)}
 .row.active,.row.active:hover{background:var(--sel-strong); color:#fff; font-weight:600}
@@ -181,9 +275,9 @@ body[data-font="sans"]{--read-font:"Noto Sans Arabic",-apple-system,BlinkMacSyst
 #viewport.hand{cursor:grab; user-select:none}
 #viewport.hand.grabbing{cursor:grabbing}
 #viewport.hand #page{pointer-events:none}
-#canvas{ width:780px; margin:0 auto; }
+#canvas{ width:calc(100% - 40px); max-width:1040px; margin:0 auto; }
 #page{
-  width:780px; position:relative; background:transparent; color:var(--ink);
+  width:100%; position:relative; background:transparent; color:var(--ink);
   padding:40px 48px 96px;
   font-family:var(--read-font,"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif);
   font-size:16px; line-height:1.68; transform-origin:0 0;
@@ -238,9 +332,9 @@ body[data-font="sans"]{--read-font:"Noto Sans Arabic",-apple-system,BlinkMacSyst
 #outline{
   flex:none; width:248px;background:var(--rail-bg);border-left:1px solid var(--border);
   display:flex;flex-direction:column;overflow:hidden;position:relative;
-  transition:width var(--speed),margin var(--speed);
+  transition:width var(--speed),margin var(--speed),visibility var(--speed);
 }
-#outline.collapsed{width:0!important;margin-right:-1px;border:none}
+#outline.collapsed{width:0!important;margin-right:-1px;border:none;visibility:hidden}
 #toc{overflow:auto;padding:4px 10px 20px;flex:1}
 #toc a{display:block;padding:5px 10px;border-radius:7px;font-size:13px;color:var(--muted);text-decoration:none;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}
@@ -278,6 +372,23 @@ mark.find{background:#ffe08a;color:#000;border-radius:2px;padding:0 1px}
 [data-theme="dark"] mark.find{background:#6e5713;color:#fff}
 mark.find.cur{background:#ff9f43;color:#000;box-shadow:0 0 0 2px #e07b1e}
 
+/* small screens: the rails slide over the page, and the toolbar keeps what fits */
+@media (max-width:900px){
+  #sidebar,#outline{position:fixed;top:var(--bar);bottom:0;z-index:20;max-width:86vw;box-shadow:var(--shadow)}
+  #sidebar{left:0}
+  #outline{right:0}
+  .rail-resize{display:none}
+  #zoomlbl,#b-zout,#b-zin,#b-zreset,#b-select,#b-hand,#b-font,#b-full,#b-print,#toolbar .sep{display:none}
+  #crumb{max-width:none;flex:1;text-align:end}
+  .tbtn{height:38px;min-width:38px}
+}
+@media (max-width:700px){
+  #canvas{width:100%}
+  #page{padding:26px 20px 80px}
+  #findbar{left:10px;right:10px}
+  #find-in{flex:1;min-width:0}
+}
+
 @media print{
   /* chrome and overlays off */
   #sidebar,#outline,#toolbar,#progress,#findbar,#fab-up{display:none!important}
@@ -297,76 +408,13 @@ mark.find.cur{background:#ff9f43;color:#000;box-shadow:0 0 0 2px #e07b1e}
   #page th,#page td{word-break:break-word!important}
   #page img{max-width:100%!important}
 }
-</style>
-</head>
-<body data-theme="dark" data-font="sans">
+`
 
-<aside id="sidebar">
-  <div id="brand"><svg class="logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2f81f7"/><path d="M9 11h14M9 16h14M9 21h9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg><span class="name">mdserve</span><span class="cwd" id="rootname"></span></div>
-  <div class="rail-top">
-    <div class="filter">
-      <span class="sicon"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M378-329q-108.16 0-183.08-75Q120-479 120-585t75-181q75-75 181.5-75t181 75Q632-691 632-584.85 632-542 618-502q-14 40-42 75l242 240q9 8.56 9 21.78T818-143q-9 9-22.22 9-13.22 0-21.78-9L533-384q-30 26-69.96 40.5Q423.08-329 378-329Zm-1-60q81.25 0 138.13-57.5Q572-504 572-585t-56.87-138.5Q458.25-781 377-781q-82.08 0-139.54 57.5Q180-666 180-585t57.46 138.5Q294.92-389 377-389Z"/></svg></span>
-      <input id="filter" type="text" dir="auto" aria-label="Search docs" placeholder="Search docs  ( / )" spellcheck="false" autocomplete="off">
-      <button class="clr" id="b-clr" title="Clear"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M480-438 270-228q-9 9-21 9t-21-9q-9-9-9-21t9-21l210-210-210-210q-9-9-9-21t9-21q9-9 21-9t21 9l210 210 210-210q9-9 21-9t21 9q9 9 9 21t-9 21L522-480l210 210q9 9 9 21t-9 21q-9 9-21 9t-21-9L480-438Z"/></svg></button>
-    </div>
-  </div>
-  <div id="tree"></div>
-  <div id="sidefoot">mdserve <span class="v">__VERSION__</span></div>
-  <div class="rail-resize" title="Drag to resize"></div>
-</aside>
-
-<section id="main">
-  <div id="toolbar">
-    <button class="tbtn" id="b-side" title="Toggle file list (Cmd/Ctrl B)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M663-380v-200q0-9.92-9.5-13.46Q644-597 637-590l-89 89q-9 9-9 21t9 21l89 89q7 7 16.5 3.46T663-380ZM180-120q-24.75 0-42.37-17.63Q120-155.25 120-180v-600q0-24.75 17.63-42.38Q155.25-840 180-840h600q24.75 0 42.38 17.62Q840-804.75 840-780v600q0 24.75-17.62 42.37Q804.75-120 780-120H180Zm207-60h393v-600H387v600Z"/></svg></button>
-    <div class="sep"></div>
-    <button class="tbtn" id="b-zout" title="Zoom out (Ctrl -)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M305-556q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h141q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H305Zm73 227q-108.16 0-183.08-75Q120-479 120-585t75-181q75-75 181.5-75t181 75Q632-691 632-584.85 632-542 618-502q-14 40-42 75l242 240q9 8.56 9 21.78T818-143q-9 9-22.22 9-13.22 0-21.78-9L533-384q-30 26-69.96 40.5Q423.08-329 378-329Zm-1-60q81.25 0 138.13-57.5Q572-504 572-585t-56.87-138.5Q458.25-781 377-781q-82.08 0-139.54 57.5Q180-666 180-585t57.46 138.5Q294.92-389 377-389Z"/></svg></button>
-    <span id="zoomlbl">100%</span>
-    <button class="tbtn" id="b-zin" title="Zoom in (Ctrl +)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M346-556h-52q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h52v-51q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v51h51q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5h-51v52q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-52Zm32 227q-108.16 0-183.08-75Q120-479 120-585t75-181q75-75 181.5-75t181 75Q632-691 632-584.85 632-542 618-502q-14 40-42 75l242 240q9 8.56 9 21.78T818-143q-9 9-22.22 9-13.22 0-21.78-9L533-384q-30 26-69.96 40.5Q423.08-329 378-329Zm-1-60q81.25 0 138.13-57.5Q572-504 572-585t-56.87-138.5Q458.25-781 377-781q-82.08 0-139.54 57.5Q180-666 180-585t57.46 138.5Q294.92-389 377-389Z"/></svg></button>
-    <button class="tbtn" id="b-zreset" title="Reset zoom to 100% (Ctrl 0)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M481-158q-131 0-225.5-94.5T161-478v-45l-61 61q-8 8-19 8t-19-8q-8-8-8-19.5t8-19.5l108-109q9-9 21-9t21 9l109 109q8 8 8 19t-8 19q-8 8-19.5 8t-19.5-8l-61-60v45q0 107 76.5 183.5T481-218q20 0 39-2.5t36-7.5q12-3 23.5 1.5T596-211q5 11 0 22t-17 15q-24 8-48.5 12t-49.5 4Zm-1-580q-20 0-39 2.5t-36 7.5q-12 3-24-1.5T364-745q-5-11 0-22.5t16-15.5q25-8 49.5-11.5T480-798q131 0 225.5 94.5T800-478v43l61-61q8-8 19-8t19 8q8 8 8 19.5t-8 19.5L791-348q-9 9-21 9t-21-9L641-456q-8-8-8-20t8-20q8-8 20-8t20 8l59 59v-41q0-107-76.5-183.5T480-738Z"/></svg></button>
-    <div class="sep"></div>
-    <button class="tbtn on" id="b-select" title="Select text"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M605-105q-19 9-38 2t-28-26L412-401 294-236q-13 18-33.5 11T240-254v-564q0-19 17-27t32 3l443 348q17 14 9.5 34T713-440H505l124 269q9 19 2 38t-26 28Z"/></svg></button>
-    <button class="tbtn" id="b-hand" title="Hand tool — drag to pan (H)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M402-40q-27 0-51.5-12.5T311-88L68-446q-6-9-4-20t10-18q17-15 39.5-19t44.57 13.19L280-397v-413q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v330h107v-410q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v410h107v-370q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v370h106v-290q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v580q0 63-43.5 106.5T690-40H402Z"/></svg></button>
-    <div class="sep"></div>
-    <button class="tbtn" id="b-theme" title="Cycle theme (warm / light / dark)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M480-120q-150 0-255-105T120-480q0-135 79.5-229T408-830q20-5 34-1t22 15q8 10 7.5 25t-8.5 35q-9 23-14 47t-5 49q0 90 63 153t153 63q25 0 48.5-4.5T754-461q22-8 38-7t26 9q10 8 13 23t-2 36q-27 121-121 200.5T480-120Z"/></svg></button>
-    <button class="tbtn" id="b-font" title="Reading font (serif / sans)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M304.5-174.58Q290-189.17 290-210v-490H130q-20.83 0-35.42-14.62Q80-729.24 80-750.12 80-771 94.58-785.5 109.17-800 130-800h420q20.83 0 35.42 14.62Q600-770.76 600-749.88q0 20.88-14.58 35.38Q570.83-700 550-700H390v490q0 20.83-14.62 35.42Q360.76-160 339.88-160q-20.88 0-35.38-14.58Zm360 0Q650-189.17 650-210v-290h-80q-20.83 0-35.42-14.62Q520-529.24 520-550.12q0-20.88 14.58-35.38Q549.17-600 570-600h260q20.83 0 35.42 14.62Q880-570.76 880-549.88q0 20.88-14.58 35.38Q850.83-500 830-500h-80v290q0 20.83-14.62 35.42Q720.76-160 699.88-160q-20.88 0-35.38-14.58Z"/></svg></button>
-    <button class="tbtn" id="b-full" title="Full screen"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M180-180h103q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150q-12.75 0-21.37-8.63Q120-137.25 120-150v-133q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v103Zm600 0v-103q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v133q0 12.75-8.62 21.37Q822.75-120 810-120H677q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h103ZM180-780v103q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-133q0-12.75 8.63-21.38Q137.25-840 150-840h133q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H180Zm600 0H677q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h133q12.75 0 21.38 8.62Q840-822.75 840-810v133q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-103Z"/></svg></button>
-    <button class="tbtn" id="b-print" title="Print / save as PDF"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M302-120q-24.75 0-42.37-17.63Q242-155.25 242-180v-116H140q-24.75 0-42.37-17.63Q80-331.25 80-356v-186q0-45.05 30.5-75.53Q141-648 186-648h588q45.05 0 75.53 30.47Q880-587.05 880-542v186q0 24.75-17.62 42.37Q844.75-296 820-296H718v116q0 24.75-17.62 42.37Q682.75-120 658-120H302Zm416-558H242v-102q0-24.75 17.63-42.38Q277.25-840 302-840h356q24.75 0 42.38 17.62Q718-804.75 718-780v102Zm21 185q12 0 21-9t9-21q0-12-9-21t-21-9q-12 0-21 9t-9 21q0 12 9 21t21 9ZM302-180h356v-192H302v192Z"/></svg></button>
-    <button class="tbtn" id="b-find" title="Find in page (Cmd/Ctrl F)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M378-329q-108.16 0-183.08-75Q120-479 120-585t75-181q75-75 181.5-75t181 75Q632-691 632-584.85 632-542 618-502q-14 40-42 75l242 240q9 8.56 9 21.78T818-143q-9 9-22.22 9-13.22 0-21.78-9L533-384q-30 26-69.96 40.5Q423.08-329 378-329Zm-1-60q81.25 0 138.13-57.5Q572-504 572-585t-56.87-138.5Q458.25-781 377-781q-82.08 0-139.54 57.5Q180-666 180-585t57.46 138.5Q294.92-389 377-389Z"/></svg></button>
-    <div id="crumb" dir="auto"></div>
-    <button class="tbtn" id="b-out" title="Toggle outline (Cmd/Ctrl \\)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M150-280q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h490q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150Zm0-170q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h490q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150Zm0-170q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h490q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150Zm659.5 340q-12.5 0-21-8.63-8.5-8.62-8.5-21.37 0-12 8.63-21 8.62-9 21.37-9 12 0 21 9t9 21.5q0 12.5-9 21t-21.5 8.5Zm0-170q-12.5 0-21-8.63-8.5-8.62-8.5-21.37 0-12 8.63-21 8.62-9 21.37-9 12 0 21 9t9 21.5q0 12.5-9 21t-21.5 8.5Zm0-170q-12.5 0-21-8.63-8.5-8.62-8.5-21.37 0-12 8.63-21 8.62-9 21.37-9 12 0 21 9t9 21.5q0 12.5-9 21t-21.5 8.5Z"/></svg></button>
-  </div>
-  <div id="progress"></div>
-  <div id="findbar">
-    <input id="find-in" type="text" dir="auto" aria-label="Find in page" placeholder="Find in page" spellcheck="false" autocomplete="off">
-    <span id="find-count">0/0</span>
-    <button class="tbtn" id="find-prev" title="Previous (Shift+Enter)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M480-554 304-378q-9 9-21 8.5t-21-9.5q-9-9-9-21.5t9-21.5l197-197q9-9 21-9t21 9l198 198q9 9 9 21t-9 21q-9 9-21.5 9t-21.5-9L480-554Z"/></svg></button>
-    <button class="tbtn" id="find-next" title="Next (Enter)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M469-358q-5-2-10-7L261-563q-9-9-8.5-21.5T262-606q9-9 21.5-9t21.5 9l175 176 176-176q9-9 21-8.5t21 9.5q9 9 9 21.5t-9 21.5L501-365q-5 5-10 7t-11 2q-6 0-11-2Z"/></svg></button>
-    <button class="tbtn" id="find-close" title="Close (Esc)"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M480-438 270-228q-9 9-21 9t-21-9q-9-9-9-21t9-21l210-210-210-210q-9-9-9-21t9-21q9-9 21-9t21 9l210 210 210-210q9-9 21-9t21 9q9 9 9 21t-9 21L522-480l210 210q9 9 9 21t-9 21q-9 9-21 9t-21-9L480-438Z"/></svg></button>
-  </div>
-  <div id="viewport">
-    <div id="canvas"><div id="page"></div></div>
-  </div>
-  <button id="fab-up" title="Go to top"><svg viewBox="0 -960 960 960" fill="currentColor"><path d="M450-686 223-459q-9 9-21 9t-21-9q-9-9-9-21t9-21l278-278q5-5 10-7t11-2q6 0 11 2t10 7l278 278q9 9 9 21t-9 21q-9 9-21 9t-21-9L510-686v496q0 13-8.5 21.5T480-160q-13 0-21.5-8.5T450-190v-496Z"/></svg></button>
-</section>
-
-<aside id="outline">
-  <div class="rail-resize" title="Drag to resize"></div>
-  <div class="rail-top"><span class="rail-title">Navigation</span></div>
-  <div id="toc"></div>
-</aside>
-
-<script nonce="__NONCE__" src="/vendor/marked.min.js"></script>
-<script nonce="__NONCE__" src="/vendor/marked-footnote.umd.js"></script>
-<script nonce="__NONCE__" src="/vendor/highlight.min.js"></script>
-<script nonce="__NONCE__" src="/vendor/mermaid.min.js"></script>
-<script nonce="__NONCE__" src="/vendor/katex.min.js"></script>
-<script nonce="__NONCE__" src="/vendor/auto-render.min.js"></script>
-<script nonce="__NONCE__">
-"use strict";
+const ReaderJS = `"use strict";
 ` + contentJS + `
 const $ = s => document.querySelector(s);
 const page = $("#page"), viewport = $("#viewport"), toc = $("#toc"), canvas = $("#canvas");
-let state = { path:null, zoom:1, tool:"select", theme:"dark", mtimes:{}, treeKey:"", tree:[], rootPath:"", obs:null };
+let state = { path:null, zoom:1, tool:"select", theme:document.body.dataset.theme, mtimes:{}, treeKey:"", tree:[], rootPath:"", obs:null };
 let bootTarget = "";
 const PATH = {
   expandMore: 'M469-358q-5-2-10-7L261-563q-9-9-8.5-21.5T262-606q9-9 21.5-9t21.5 9l175 176 176-176q9-9 21-8.5t21 9.5q9 9 9 21.5t-9 21.5L501-365q-5 5-10 7t-11 2q-6 0-11-2Z',
@@ -385,6 +433,8 @@ const ICONS = {
   folderOpen: MS(PATH.folderOpen),
   file:    MS(PATH.file)
 };
+// the URL that opens a doc: its own page in a static build
+const docURL = (rel, frag) => STATIC ? ROOT+rel.split("/").map(encodeURIComponent).join("/")+".html"+(frag||"") : "/#"+encodeURIComponent(rel);
 
 // Apply fn to every text node under root, skipping code/math/diagram subtrees.
 // Used to shield currency ($100) from KaTeX's $...$ inline-math delimiter.
@@ -407,6 +457,7 @@ function tagDir(root){
     el.parentElement.dir = el.previousElementSibling.dir = getComputedStyle(el).direction; });
 }
 
+if(!STATIC){ // a static page is rendered already
 marked.setOptions({ gfm:true, breaks:false, headerIds:false, mangle:false });
 marked.use(markedFootnote());
 // GitHub alerts: a quote whose first line is only [!NOTE] (or TIP, …), with
@@ -419,13 +470,14 @@ marked.use({ renderer:{ blockquote(html){
     + kind[0].toUpperCase()+kind.slice(1)+'</p>\n'
     + (m[2].startsWith("</p>") ? "" : "<p>") + html.slice(m[0].length) + '</div>\n';
 }}});
+}
 
 /* ---------- file tree ---------- */
 async function loadTree(){
-  const data = await (await fetch("/api/tree")).json();
+  const data = STATIC ? window.MDNAV : await (await fetch("/api/tree")).json();
   state.tree = data.tree;
   state.rootPath = (data.rootPath || "").replace(/\\/g,"/").replace(/\/$/,"");
-  $("#rootname").textContent = data.root || "";
+  if(!STATIC) $("#rootname").textContent = data.root || "";
   $("#rootname").title = data.rootPath || data.root || "";
   const key = JSON.stringify(stripMtime(data.tree));
   if(key === state.treeKey) return data;
@@ -474,20 +526,25 @@ function firstFile(nodes){
   }
   return null;
 }
+// folders left open, by relpath
+const openDirs = (()=>{ try{ return new Set(JSON.parse(store.getItem("mdr-open"))); }catch(e){ return new Set(); } })();
 function renderNodes(nodes){
   const frag = document.createDocumentFragment();
   for(const n of nodes){
     const node = document.createElement("div");
     node.className = "node";
-    const row = document.createElement("div");
+    const row = document.createElement(n.type==="dir" ? "button" : "a");
     row.className = "row";
     row.setAttribute("dir","auto"); // RTL-named items (Arabic/Persian/Hebrew/…) flip the row
     if(n.type==="dir"){
-      node.classList.add("closed");   // folders start collapsed; the active doc's branch auto-opens
+      if(!openDirs.has(n.relpath)) node.classList.add("closed"); // the active doc's branch auto-opens
       row.innerHTML = '<span class="caret">'+ICONS.chevron+'</span><span class="ico"><span class="f-open">'+ICONS.folderOpen+'</span><span class="f-closed">'+ICONS.folder+'</span></span>';
       const nm = document.createElement("span"); nm.className="name"; nm.textContent=n.name;
       row.appendChild(nm);
-      row.onclick = () => node.classList.toggle("closed");
+      row.onclick = () => {
+        if(node.classList.toggle("closed")) openDirs.delete(n.relpath); else openDirs.add(n.relpath);
+        store.setItem("mdr-open", JSON.stringify([...openDirs]));
+      };
       node.appendChild(row);
       const ch = document.createElement("div"); ch.className="children";
       ch.appendChild(renderNodes(n.children));
@@ -498,7 +555,11 @@ function renderNodes(nodes){
       const nm = document.createElement("span"); nm.className="name";
       nm.textContent = n.name.replace(/\.md$/i,"");
       row.appendChild(nm);
-      row.onclick = () => openFile(n.relpath);
+      row.href = docURL(n.relpath);
+      if(!STATIC) row.onclick = e => {
+        if(e.metaKey||e.ctrlKey||e.shiftKey) return; // the browser opens a new tab or window
+        e.preventDefault(); openFile(n.relpath);
+      };
       node.appendChild(row);
     }
     frag.appendChild(node);
@@ -512,6 +573,7 @@ function highlightActive(){
   if(r){ r.classList.add("active");
     let p = r.parentElement;
     while(p){ if(p.classList && p.classList.contains("node")) p.classList.remove("closed"); p=p.parentElement; }
+    r.scrollIntoView({block:"nearest"});
   }
 }
 const cssEsc = s => s.replace(/["\\]/g, "\\$&");
@@ -522,8 +584,14 @@ const cssEsc = s => s.replace(/["\\]/g, "\\$&");
 const TAB = "\uE000", FENCED = /^ {0,3}(\x60{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1/gm;
 // anchor scrolls to a heading; hit jumps to that match of the find bar's text
 async function openFile(relpath, keepScroll, anchor, hit){
+  if(narrow.matches) closeRails();
+  if(STATIC){
+    saveScrollNow();
+    location.href = docURL(relpath, hit!=null ? "#?q="+encodeURIComponent($("#find-in").value)+"&n="+hit : anchor);
+    return;
+  }
   if(state.path && state.path!==relpath) saveScrollNow();
-  const prevRatio = keepScroll ? viewport.scrollTop / Math.max(1, viewport.scrollHeight) : 0;
+  const prevRatio = keepScroll ? viewport.scrollTop / Math.max(1, viewport.scrollHeight) : null;
   let md;
   try{
     const response = await fetch("/raw?path="+encodeURIComponent(relpath));
@@ -532,27 +600,45 @@ async function openFile(relpath, keepScroll, anchor, hit){
   }
   catch(e){ md = "# Could not load"; }
   state.path = relpath;
+  document.title = relpath.split("/").pop().replace(/\.md$/i,"") + " — mdserve";
+  location.hash = encodeURIComponent(relpath);
+  store.setItem("mdr-last", relpath);
+  page.innerHTML = marked.parse(md.replace(FENCED, block=>block.replace(/\t/g, TAB)));
+  showDoc(relpath, prevRatio, anchor, hit);
+}
+// showDoc finishes the doc whose HTML is in #page. ratio is where to scroll to,
+// instead of where the reader last left it.
+function showDoc(relpath, ratio, anchor, hit){
   $("#empty")?.remove();
   page.style.display = "";
-  page.innerHTML = marked.parse(md.replace(FENCED, block=>block.replace(/\t/g, TAB)));
   enhance(relpath);
   buildOutline();
   highlightActive();
   crumb(relpath);
-  layoutPage();
-  applyTransform();
-  document.title = relpath.split("/").pop().replace(/\.md$/i,"") + " — mdserve";
-  location.hash = encodeURIComponent(relpath);
-  localStorage.setItem("mdr-last", relpath);
-  if(keepScroll) viewport.scrollTop = prevRatio * viewport.scrollHeight;
-  else applyRatio(savedRatio(relpath));
-  updateProgress(); updateFab();
+  const place = ()=>{
+    layoutPage(); applyTransform();
+    if(ratio!=null) viewport.scrollTop = ratio * viewport.scrollHeight;
+    else applyRatio(savedRatio(relpath));
+  };
+  place();
   if($("#findbar").classList.contains("show")) runFind($("#find-in").value);
-  setTimeout(()=>{ layoutPage(); applyTransform();
-    if(!keepScroll) applyRatio(savedRatio(relpath));
-    if(anchor) scrollToEl(byFragment(anchor));
-    if(hit!=null && findMarks.length){ findIdx = Math.min(hit, findMarks.length-1); focusFind(); }
-    updateProgress(); updateFab(); }, 80);
+  updateProgress(); updateFab();
+  setTimeout(()=>{ place(); jumpTo(anchor, hit); updateProgress(); updateFab(); }, 80);
+}
+function jumpTo(anchor, hit){
+  if(anchor) scrollToEl(byFragment(anchor));
+  if(hit!=null && findMarks.length){ findIdx = Math.min(hit, findMarks.length-1); focusFind(); }
+}
+// a static page's address can carry "#heading", or "#?q=text&n=2" from a search
+// result; returns what jumpTo needs
+function readFragment(){
+  const m = /^#\?q=([^&]*)&n=(\d+)$/.exec(location.hash);
+  if(!m) return [location.hash, null];
+  const q = decodePath(m[1]);
+  try{ history.replaceState(null, "", location.pathname+location.search); }catch(e){}
+  $("#find-in").value = q; $("#findbar").classList.add("show");
+  if(filterEl.value!==q){ filterEl.value = q; $(".filter").classList.add("has"); filterTree(q); }
+  return ["", +m[2]];
 }
 function crumb(relpath){
   const parts = relpath.split("/");
@@ -567,13 +653,19 @@ const byFragment = f => document.getElementById(f.slice(1)) || document.getEleme
 const headings = sel => [...page.querySelectorAll(sel)].filter(h=>!h.closest(".footnotes"));
 function headingText(h){
   const c = h.cloneNode(true);
-  c.querySelectorAll("[data-footnote-ref]").forEach(e=>e.remove());
+  c.querySelectorAll("[data-footnote-ref],.katex-mathml").forEach(e=>e.remove());
   return c.textContent;
 }
 
 /* code blocks -> mermaid / highlight, headings, links, math, tables */
 function enhance(relpath){
   tagDir(page);
+  const seen={};
+  if(!STATIC) headings("h1,h2,h3,h4").forEach(h=>{ // before math rewrites their text
+    let id = slug(headingText(h));
+    if(seen[id]!=null){ seen[id]++; id=id+"-"+seen[id]; } else seen[id]=0;
+    h.id = id;
+  });
   page.querySelectorAll("pre > code").forEach(code=>{
     if(code.textContent.includes(TAB)) code.textContent = code.textContent.replaceAll(TAB, "\t");
     const cls = [...code.classList].find(c=>c.startsWith("language-"));
@@ -581,28 +673,20 @@ function enhance(relpath){
     if(lang==="mermaid"){
       const div = document.createElement("div");
       div.className = "mermaid";
-      div.textContent = code.textContent;
+      div.source = code.textContent;
       code.parentElement.replaceWith(div);
     } else {
       try{ hljs.highlightElement(code); }catch(e){}
     }
   });
-  const nodes = page.querySelectorAll(".mermaid");
-  if(nodes.length){
-    try{
-      mermaid.initialize({startOnLoad:false, securityLevel:"loose",
-        theme:mermaidTheme(state.theme),
-        fontFamily:'-apple-system,Segoe UI,Roboto,sans-serif'});
-      mermaid.run({nodes});
-    }catch(e){ console.warn("mermaid", e); }
-  }
+  drawDiagrams();
   try{
     // KaTeX's $...$ inline delimiter would otherwise pair across currency
     // amounts (e.g. "$100 ... $5,000"), rendering prices as math. Neutralize
     // any $ immediately followed by a digit (a price, not math), render, restore.
     const PH="\u0000";
     mathWalk(page, s => s.replace(/(^|[^$])\$(?=\d)/g, "$1"+PH));
-    renderMathInElement(page,{
+    if(window.renderMathInElement) renderMathInElement(page,{
       delimiters:[
         {left:"$$",right:"$$",display:true},
         {left:"\\[",right:"\\]",display:true},
@@ -614,13 +698,8 @@ function enhance(relpath){
     });
     mathWalk(page, s => s.split(PH).join("$"));
   }catch(e){}
-  const seen={};
-  headings("h1,h2,h3,h4").forEach(h=>{
-    let id = slug(headingText(h));
-    if(seen[id]!=null){ seen[id]++; id=id+"-"+seen[id]; } else seen[id]=0;
-    h.id = id;
-  });
-  page.querySelectorAll("a[href]").forEach(a=>{
+  // the static build has already pointed links and images at the right files
+  if(!STATIC) page.querySelectorAll("a[href]").forEach(a=>{
     const href = a.getAttribute("href");
     if(href.startsWith("#")){
       a.onclick = e=>{ e.preventDefault();
@@ -631,7 +710,7 @@ function enhance(relpath){
       if(local){
         const doc = docInTree(local.path, state.tree) || (/\.md$/i.test(local.path) ? local.path : null);
         if(doc){
-          a.setAttribute("href", "/#"+encodeURIComponent(doc));
+          a.setAttribute("href", docURL(doc));
           a.onclick = e=>{ e.preventDefault(); openFile(doc, false, local.hash); };
           return;
         }
@@ -648,7 +727,7 @@ function enhance(relpath){
   });
   // Resolve images with the same URL rules as links, including root-relative
   // paths and encoded filenames. Remote and data URLs stay untouched.
-  page.querySelectorAll("img[src]").forEach(img=>{
+  if(!STATIC) page.querySelectorAll("img[src]").forEach(img=>{
     const src=img.getAttribute("src");
     const local = src && !src.startsWith("#") && localURL(src, relpath);
     if(local) img.setAttribute("src", fileURL(local.path)+local.hash);
@@ -659,6 +738,18 @@ function enhance(relpath){
     t.replaceWith(w); w.appendChild(t);
   });
   decorate(page);
+}
+// diagrams have their colors baked in, so a theme change draws them again
+function drawDiagrams(){
+  const nodes = [...page.querySelectorAll(".mermaid")].filter(n=>n.source);
+  if(!nodes.length) return;
+  nodes.forEach(n=>{ n.removeAttribute("data-processed"); n.textContent = n.source; });
+  try{
+    mermaid.initialize({startOnLoad:false, securityLevel:"antiscript",
+      theme:mermaidTheme(state.theme),
+      fontFamily:'-apple-system,Segoe UI,Roboto,sans-serif'});
+    mermaid.run({nodes});
+  }catch(e){ console.warn("mermaid", e); }
 }
 const slug = t => t.toLowerCase().trim()
   .replace(/[^\p{L}\p{N}\s_-]/gu,"").replace(/\s+/g,"-").replace(/-+/g,"-").replace(/^-+|-+$/g,"") || "section";
@@ -691,6 +782,12 @@ function localURL(href, relpath){
 // URL for a local asset (image, etc.) served by the backend, relative to a doc
 const fileURL = p => "/file?path=" + encodeURIComponent(normalizePath(p));
 window.addEventListener("hashchange", ()=>{
+  if(STATIC){
+    const [anchor, hit] = readFragment();
+    if(hit!=null) runFind($("#find-in").value);
+    jumpTo(anchor, hit);
+    return;
+  }
   const rel = normalizePath(decodePath(location.hash.slice(1)));
   const doc = docInTree(rel, state.tree) || rel;
   if(doc && doc!==state.path) openFile(doc);
@@ -708,22 +805,22 @@ function scrollToEl(el){
 const PAGE_MAX = 1040;
 function layoutPage(){
   const avail = viewport.clientWidth;
-  page.style.width = Math.max(320, Math.min(PAGE_MAX, avail - 40)) + "px";
+  page.style.width = Math.max(280, Math.min(PAGE_MAX, avail>660 ? avail-40 : avail)) + "px";
 }
 
 /* ---------- per-doc scroll position (localStorage) ---------- */
 const scrollRange = () => Math.max(1, viewport.scrollHeight - viewport.clientHeight);
 const curRatio = () => viewport.scrollTop / scrollRange();
 function applyRatio(r){ viewport.scrollTop = Math.max(0, (+r || 0) * scrollRange()); }
-const scrollKey = p => "mdr-scroll:" + p;
-function savedRatio(p){ const v = parseFloat(localStorage.getItem(scrollKey(p))); return isFinite(v) ? v : 0; }
+const scrollKey = p => "mdr-scroll:" + (STATIC ? location.pathname : p); // other sites can share the storage
+function savedRatio(p){ const v = parseFloat(store.getItem(scrollKey(p))); return isFinite(v) ? v : 0; }
 let saveTimer = null;
 function saveScroll(){
   if(!state.path) return;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(()=>{ if(state.path) localStorage.setItem(scrollKey(state.path), curRatio()); }, 300);
+  saveTimer = setTimeout(()=>{ if(state.path) store.setItem(scrollKey(state.path), curRatio()); }, 300);
 }
-function saveScrollNow(){ if(state.path) localStorage.setItem(scrollKey(state.path), curRatio()); }
+function saveScrollNow(){ if(state.path) store.setItem(scrollKey(state.path), curRatio()); }
 
 /* ---------- floating go-to-top ---------- */
 function updateFab(){ $("#fab-up").classList.toggle("show", viewport.scrollTop > 240); }
@@ -741,11 +838,13 @@ function makeResizable(railId, key, side){
     rail.style.width = Math.max(170, Math.min(520, w)) + "px"; });
   window.addEventListener("mouseup",()=>{ if(!st) return; st=null; rail.style.transition="";
     h.classList.remove("drag"); document.body.style.cursor="";
-    localStorage.setItem(key, parseInt(rail.style.width)||"");
+    store.setItem(key, parseInt(rail.style.width)||"");
     layoutPage(); applyTransform(); updateProgress(); });
 }
 
 /* ---------- in-page find (case-insensitive) ---------- */
+// q as a pattern: literal, except that a space matches a line break too
+const pattern = q => new RegExp(q.trim().replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s+"),"gi");
 let findMarks=[], findIdx=-1;
 function clearFind(){
   findMarks.forEach(m=>{ const t=document.createTextNode(m.textContent); m.replaceWith(t); });
@@ -754,7 +853,7 @@ function clearFind(){
 }
 function runFind(q){
   clearFind(); q=(q||"").trim(); if(!q) return;
-  const rx=new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s+"),"gi");
+  const rx=pattern(q);
   const walker=document.createTreeWalker(page, NodeFilter.SHOW_TEXT, {
     acceptNode(n){
       if(!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
@@ -799,7 +898,8 @@ function buildOutline(){
     a.textContent=headingText(h); a.href="#"+h.id;
     a.setAttribute("dir","auto"); // RTL headings get an RTL outline entry
     a.className = h.tagName==="H2"?"lvl2":h.tagName==="H3"?"lvl3":"";
-    a.onclick=e=>{e.preventDefault(); scrollToEl(h);};
+    a.onclick=e=>{ e.preventDefault(); if(narrow.matches) closeRails(); scrollToEl(h);
+      if(STATIC) try{ history.replaceState(null, "", a.href); }catch(e){} };
     toc.appendChild(a);
   });
   if(state.obs) state.obs.disconnect();
@@ -813,7 +913,6 @@ function setActiveToc(id){
     a.classList.toggle("active", a.getAttribute("href")==="#"+id));
 }
 
-/* ---------- empty state ---------- */
 function showEmpty(){
   page.style.display="none";
   if($("#empty")) return;
@@ -862,7 +961,7 @@ function zoomTo(z, cx, cy){
   viewport.scrollLeft += (pr2.left + withinX*z) - ax;
   viewport.scrollTop  += (pr2.top  + withinY*z) - ay;
   viewport.style.scrollBehavior = prevSB;
-  localStorage.setItem("mdr-zoom", z);
+  store.setItem("mdr-zoom", z);
   updateProgress();
 }
 
@@ -884,9 +983,16 @@ function updSide(){
   b.innerHTML=MS(collapsed?PATH.panelOpen:PATH.panelClose);
   b.title=(collapsed?"Show":"Hide")+" file list (Cmd/Ctrl B)";
 }
+function closeRails(){
+  $("#sidebar").classList.add("collapsed"); $("#outline").classList.add("collapsed"); updSide();
+}
+narrow.addEventListener("change", ()=>{ setRail("sidebar","mdr-side"); setRail("outline","mdr-out"); updSide(); });
+viewport.addEventListener("click", ()=>{ if(narrow.matches) closeRails(); });
 function toggleRail(id, key){
-  const collapsed = document.getElementById(id).classList.toggle("collapsed");
-  localStorage.setItem(key, collapsed ? "1" : "0");
+  const el = document.getElementById(id), open = el.classList.contains("collapsed");
+  if(narrow.matches) closeRails(); // one at a time
+  el.classList.toggle("collapsed", !open);
+  if(!narrow.matches) store.setItem(key, open ? "0" : "1");
   if(id==="sidebar") updSide();
   setTimeout(()=>{ layoutPage(); applyTransform(); updateProgress(); }, 220);
 }
@@ -921,9 +1027,28 @@ function searchDocs(q, names){
   if(q.length < 2){ showResults(q, names, []); return; }
   searchTimer = setTimeout(async ()=>{
     let docs = [];
-    try{ docs = await (await fetch("/api/search?q="+encodeURIComponent(q))).json(); }catch(e){}
+    try{ docs = await searchText(q); }catch(e){}
     if(seq === searchSeq) showResults(q, names, docs);
   }, 150);
+}
+async function searchText(q){
+  if(!STATIC) return (await fetch("/api/search?q="+encodeURIComponent(q))).json();
+  if(!window.MDTEXT) await new Promise((done, fail)=>{ // loaded on the first search only
+    const e = document.createElement("script");
+    e.nonce = NONCE; e.src = ROOT+"vendor/search.js"; e.onload = done; e.onerror = fail; document.head.append(e);
+  });
+  // the same answer as /api/search
+  const rx = pattern(q), docs = [];
+  for(const [relpath, text] of Object.entries(window.MDTEXT)){
+    const found = [...text.matchAll(rx)];
+    if(found.length) docs.push({relpath, total:found.length, hits:found.slice(0,3).map((m,n)=>{
+      const end = m.index+m[0].length;
+      return {n, match:m[0].replace(/\s+/g," "), before:text.slice(0,m.index).split("\n").pop().slice(-60),
+        after:text.slice(end).split("\n",1)[0].slice(0,60)};
+    })});
+    if(docs.length===50) break;
+  }
+  return docs;
 }
 function showResults(q, names, docs){
   const tree = $("#tree");
@@ -964,16 +1089,10 @@ $("#b-zout").onclick  = ()=>zoomTo(state.zoom/1.15);
 $("#b-zreset").onclick= ()=>zoomTo(1);
 $("#b-side").onclick  = ()=>toggleRail("sidebar","mdr-side");
 $("#b-out").onclick   = ()=>toggleRail("outline","mdr-out");
-$("#b-print").onclick = ()=>{
-  const prev=state.theme; let done=false;
-  const restore=()=>{ if(done) return; done=true;
-    if(prev!=="light") setTheme(prev);
-    window.removeEventListener("afterprint", restore); };
-  if(prev!=="light") setTheme("light");
-  window.addEventListener("afterprint", restore);
-  setTimeout(()=>window.print(), 90);
-  setTimeout(restore, 8000);
-};
+$("#b-print").onclick = ()=>window.print();
+// paper is white, whatever the theme
+window.addEventListener("beforeprint", ()=>paintTheme("light"));
+window.addEventListener("afterprint", ()=>paintTheme(state.theme));
 $("#b-select").onclick= ()=>setTool("select");
 $("#b-hand").onclick  = ()=>setTool("hand");
 $("#b-find").onclick  = ()=>($("#findbar").classList.contains("show") ? closeFind() : openFind());
@@ -992,7 +1111,7 @@ $("#b-theme").onclick = ()=>{
 // reading font — toggle the #page body type between serif (default) and sans
 const FONTS = ["serif","sans"];
 function setFont(f){
-  document.body.dataset.font = f; localStorage.setItem("mdr-font", f);
+  document.body.dataset.font = f; store.setItem("mdr-font", f);
   const b=$("#b-font"); if(b){ b.classList.toggle("on", f==="serif"); b.title="Reading font: "+f+" — click for "+(f==="serif"?"sans":"serif"); }
 }
 $("#b-font").onclick = ()=>{ const i=FONTS.indexOf(document.body.dataset.font||"serif"); setFont(FONTS[(i+1)%FONTS.length]); };
@@ -1024,13 +1143,10 @@ function favSvg(c){
 }
 function setFavicon(t){ const l=document.querySelector('link[rel="icon"]'); if(l) l.href=favSvg(FAVCOL[t]||FAVCOL.dark); }
 function setTheme(t){
-  state.theme=t; document.body.dataset.theme=t;
-  localStorage.setItem("mdr-theme", t);
+  const changed = t!==state.theme;
+  state.theme=t; paintTheme(t);
+  if(changed){ store.setItem("mdr-theme", t); drawDiagrams(); }
   setFavicon(t);
-  // swap the highlight.js stylesheet so code/markdown highlighting is crisp in
-  // each mode (a real dark theme for dark, the light theme for light/warm)
-  const hl=document.getElementById("hljs-theme");
-  if(hl) hl.href = t==="dark" ? "/vendor/hljs-dark.css" : "/vendor/hljs-theme.css";
   const b=$("#b-theme");
   if(b){ b.innerHTML=MS(THEME_ICONS[t]); b.title="Theme: "+t+" (click to change)"; }
 }
@@ -1070,7 +1186,9 @@ window.addEventListener("keydown",e=>{
   else if(mod && e.key==="\\"){ e.preventDefault(); toggleRail("outline","mdr-out"); }
   else if(mod && e.key.toLowerCase()==="f"){ e.preventDefault(); openFind(); }
   else if(e.key==="Escape" && $("#findbar").classList.contains("show")){ closeFind(); }
-  else if(e.key==="/" && !inField()){ e.preventDefault(); $("#filter").focus(); }
+  else if(e.key==="/" && !inField()){ e.preventDefault();
+    if($("#sidebar").classList.contains("collapsed")) toggleRail("sidebar","mdr-side");
+    setTimeout(()=>$("#filter").focus(), 30); } // once the rail is visible
   else if(e.key==="h" && !mod && !inField()){ setTool(state.tool==="hand"?"select":"hand"); }
 });
 const inField = ()=>/^(input|textarea|select)$/i.test(document.activeElement.tagName);
@@ -1093,113 +1211,30 @@ enableZoom(page);
 
 /* ---------- boot ---------- */
 (function init(){
-  setTheme(localStorage.getItem("mdr-theme") || "dark");
-  setFont(localStorage.getItem("mdr-font") || "sans");
+  setTheme(state.theme);
+  setFont(document.body.dataset.font);
   updFull();
-  if(localStorage.getItem("mdr-side")==="1") $("#sidebar").classList.add("collapsed");
-  if(localStorage.getItem("mdr-out")==="1")  $("#outline").classList.add("collapsed");
   updSide();
-  const sw=parseInt(localStorage.getItem("mdr-sideW")); if(sw) $("#sidebar").style.width=sw+"px";
-  const ow=parseInt(localStorage.getItem("mdr-outW")); if(ow) $("#outline").style.width=ow+"px";
   makeResizable("sidebar","mdr-sideW","left");
   makeResizable("outline","mdr-outW","right");
   layoutPage();
-  const z0 = parseFloat(localStorage.getItem("mdr-zoom"));
+  const z0 = parseFloat(store.getItem("mdr-zoom"));
   if(z0 && z0>0) applyZoom(z0);
+  if(STATIC){
+    $("#brand").href = ROOT+"index.html";
+    state.path = window.MDSERVE.doc;
+    loadTree();
+    const [anchor, hit] = readFragment();
+    showDoc(state.path, null, anchor, hit);
+    return;
+  }
   bootTarget = (location.hash ? decodePath(location.hash.slice(1)) : "")
              || (location.pathname!=="/" && location.pathname!=="/index.html" ? decodePath(location.pathname) : "")
-             || localStorage.getItem("mdr-last")
+             || store.getItem("mdr-last")
              || (window.MDSERVE && window.MDSERVE.defaultDoc) || "";
   loadTree().then(()=>{
     fetch("/api/poll").then(r=>r.json()).then(m=>state.mtimes=m).catch(()=>{});
   });
   if(!(window.MDSERVE && window.MDSERVE.reload===false)) setInterval(poll, 2000);
 })();
-</script>
-</body>
-</html>`
-
-// buildShell is the standalone page emitted by ` + "`mdserve build`" + ` for each doc:
-// server-rendered Markdown wrapped in the same theme, with the embedded vendor
-// bundle copied alongside so the static site is fully offline too. Sentinels
-// __ROOT__ (relative path to the output root), __TITLE__ and __BODY__ are
-// substituted per file.
-const BuildShell = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>__TITLE__ — mdserve</title>
-<link rel="stylesheet" href="__ROOT__vendor/hljs-theme.css">
-<link rel="stylesheet" href="__ROOT__vendor/katex.min.css">
-<style>
-/* embedded Arabic/Persian faces, unicode-range-scoped (Latin falls through) */
-@font-face{font-family:"Vazirmatn";src:url("__ROOT__vendor/fonts/Vazirmatn-arabic.woff2") format("woff2");
-  font-weight:100 900;font-display:swap;
-  unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+08A0-08FF,U+200C-200D,U+FB50-FDFF,U+FE70-FEFF}
-@font-face{font-family:"Noto Sans Arabic";src:url("__ROOT__vendor/fonts/NotoSansArabic-arabic.woff2") format("woff2");
-  font-weight:100 900;font-display:swap;
-  unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+08A0-08FF,U+200C-200D,U+FB50-FDFF,U+FE70-FEFF}
-` + themeCSS + `
-*{box-sizing:border-box}
-body{margin:0;background:var(--app-bg);color:var(--ink);
-  font-family:"Vazirmatn","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;line-height:1.68}
-#page{max-width:820px;margin:0 auto;background:var(--paper);min-height:100vh;padding:48px 56px 96px;overflow-wrap:break-word}
-#page h1,#page h2,#page h3,#page h4{line-height:1.25;font-weight:700;font-family:"Noto Sans Arabic",-apple-system,"Segoe UI",sans-serif}
-#page h1{font-size:2.05em;border-bottom:2px solid var(--border);padding-bottom:.28em}
-#page h2{font-size:1.5em;border-bottom:1px solid var(--border);padding-bottom:.22em;margin-top:1.7em}
-#page a{color:var(--accent)}
-#page pre{background:var(--code-bg);border:1px solid var(--border);border-radius:11px;padding:16px 18px;overflow:auto}
-#page code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.86em;background:var(--code-bg);color:var(--code-ink);padding:.15em .42em;border-radius:5px}
-#page pre code{background:none;padding:0}
-#page pre,#page code{direction:ltr;unicode-bidi:isolate;text-align:left}
-#page table{border-collapse:collapse;font-size:.92em;font-family:"Noto Sans Arabic",-apple-system,sans-serif}
-#page th,#page td{border:1px solid var(--border);padding:8px 13px;text-align:start}
-#page th{background:var(--code-bg)}
-#page blockquote{margin:1.2em 0;padding:.5em 1.1em;border-left:4px solid var(--accent-soft);color:var(--muted)}
-` + contentCSS + `
-#page img{max-width:100%}
-#page .mermaid{text-align:center}
-</style>
-</head>
-<body data-theme="warm">
-<main id="page">__BODY__</main>
-<script src="__ROOT__vendor/highlight.min.js"></script>
-<script src="__ROOT__vendor/mermaid.min.js"></script>
-<script src="__ROOT__vendor/katex.min.js"></script>
-<script src="__ROOT__vendor/auto-render.min.js"></script>
-<script>
-` + contentJS + `
-document.querySelectorAll("pre>code").forEach(function(c){
-  if([...c.classList].some(x=>x==="language-mermaid")){
-    var d=document.createElement("div"); d.className="mermaid"; d.textContent=c.textContent;
-    c.closest("pre").replaceWith(d);
-  } else { try{ hljs.highlightElement(c); }catch(e){} }
-});
-try{ mermaid.initialize({startOnLoad:true,securityLevel:"loose",theme:"neutral"}); }catch(e){}
-try{ (function(){
-  var page=document.getElementById("page"), PH="\u0000";
-  // shield currency ($100) from KaTeX's $...$ delimiter, then restore it
-  function walk(fn){
-    var w=document.createTreeWalker(page,NodeFilter.SHOW_TEXT,{acceptNode:function(n){
-      return n.parentElement&&n.parentElement.closest("pre,code,script,style,textarea,.katex,.mermaid")
-        ?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;}});
-    var out=[],n; while(n=w.nextNode()) out.push(n);
-    out.forEach(function(t){ var v=fn(t.nodeValue); if(v!==t.nodeValue) t.nodeValue=v; });
-  }
-  walk(function(s){return s.replace(/(^|[^$])\$(?=\d)/g,"$1"+PH);});
-  renderMathInElement(page,{delimiters:[
-    {left:"$$",right:"$$",display:true},{left:"\\[",right:"\\]",display:true},
-    {left:"$",right:"$",display:false},{left:"\\(",right:"\\)",display:false}],
-    ignoredTags:["script","noscript","style","textarea","pre","code"],throwOnError:false});
-  walk(function(s){return s.split(PH).join("$");});
-})(); }catch(e){}
-// dir="auto" per block so Arabic/Persian read right-to-left (code stays LTR via CSS)
-document.querySelectorAll("#page p,#page li,#page h1,#page h2,#page h3,#page h4,#page h5,#page h6,#page blockquote,#page td,#page th,#page dt,#page dd,#page figcaption,#page summary").forEach(function(el){el.setAttribute("dir","auto");});
-document.querySelectorAll("#page .markdown-alert>.markdown-alert-title+*").forEach(function(el){
-  el.parentElement.dir=el.previousElementSibling.dir=getComputedStyle(el).direction;});
-decorate(document.getElementById("page"));
-enableZoom(document.getElementById("page"));
-</script>
-</body>
-</html>`
+`

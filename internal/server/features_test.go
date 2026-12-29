@@ -179,20 +179,25 @@ func TestRTLInStaticBuild(t *testing.T) {
 	if err := srv.BuildStatic(out); err != nil {
 		t.Fatalf("BuildStatic: %v", err)
 	}
-	html, err := os.ReadFile(filepath.Join(out, "README.md.html"))
-	if err != nil {
-		t.Fatal(err)
+	// pages share the reader's styles and script instead of repeating them
+	page := read(t, out, "guide", "intro.md.html")
+	if !strings.Contains(page, `href="../vendor/reader.css"`) || !strings.Contains(page, `src="../vendor/reader.js"`) {
+		t.Error("static page doesn't load the shared reader files")
 	}
-	s := string(html)
-	for _, want := range []string{
-		`@font-face`,
-		`font-family:"Vazirmatn"`,
-		`vendor/fonts/Vazirmatn-arabic.woff2`,
-		`setAttribute("dir","auto")`,
-	} {
-		if !strings.Contains(s, want) {
-			t.Errorf("static build page missing RTL asset %q", want)
+	if len(page) > 25_000 {
+		t.Errorf("static page is %d bytes; the reader should not be inlined", len(page))
+	}
+	css, js := read(t, out, "vendor", "reader.css"), read(t, out, "vendor", "reader.js")
+	for _, want := range []string{`@font-face`, `font-family:"Vazirmatn"`, `url("fonts/Vazirmatn-arabic.woff2")`} {
+		if !strings.Contains(css, want) {
+			t.Errorf("reader.css missing RTL asset %q", want)
 		}
+	}
+	if !strings.Contains(js, `setAttribute("dir","auto")`) {
+		t.Error("reader.js doesn't set text direction")
+	}
+	if left := reSentinel.FindString(css + js); left != "" {
+		t.Errorf("sentinel %s left in the shared files", left)
 	}
 	// the woff2 files must be copied alongside for the offline build
 	if _, err := os.Stat(filepath.Join(out, "vendor", "fonts", "Vazirmatn-arabic.woff2")); err != nil {
