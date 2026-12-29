@@ -39,6 +39,16 @@ trap 'rm -rf "$tmp"' EXIT
 
 echo "mdserve: downloading $ver ($os/$arch)"
 curl -fSL "$url" -o "$tmp/$asset"
+curl -fsSL "$url.sha256" -o "$tmp/$asset.sha256"
+if command -v sha256sum >/dev/null 2>&1; then
+  sum="$(sha256sum "$tmp/$asset")"
+else
+  sum="$(shasum -a 256 "$tmp/$asset")"
+fi
+if [ "${sum%% *}" != "$(cut -d' ' -f1 "$tmp/$asset.sha256")" ]; then
+  echo "mdserve: $asset does not match its published SHA-256 — nothing was installed" >&2
+  exit 1
+fi
 tar -xzf "$tmp/$asset" -C "$tmp"
 
 mkdir -p "$BINDIR"

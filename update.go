@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -111,12 +113,12 @@ func assetFor(tag string) (asset, binName string) {
 	return fmt.Sprintf("mdserve_%s_%s_%s.%s", tag, runtime.GOOS, runtime.GOARCH, ext), binName
 }
 
-// downloadReleaseBinary fetches the release archive for this platform and returns
-// the extracted binary bytes.
-func downloadReleaseBinary(tag string) ([]byte, error) {
-	asset, binName := assetFor(tag)
-	url := fmt.Sprintf("https://github.com/%s/releases/download/%s/%s", repoSlug, tag, asset)
-	resp, err := httpGet(url)
+// releaseBase is where release assets are downloaded from (a var for tests).
+var releaseBase = "https://github.com/" + repoSlug + "/releases/download"
+
+// fetchAsset downloads one release asset.
+func fetchAsset(tag, asset string) ([]byte, error) {
+	resp, err := httpGet(releaseBase + "/" + tag + "/" + asset)
 	if err != nil {
 		return nil, err
 	}
@@ -124,9 +126,25 @@ func downloadReleaseBinary(tag string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("fetch %s: %s", asset, resp.Status)
 	}
-	data, err := io.ReadAll(resp.Body)
+	return io.ReadAll(resp.Body)
+}
+
+// downloadReleaseBinary fetches the release archive for this platform, checks it
+// against its published SHA-256, and returns the extracted binary bytes.
+func downloadReleaseBinary(tag string) ([]byte, error) {
+	asset, binName := assetFor(tag)
+	data, err := fetchAsset(tag, asset)
 	if err != nil {
 		return nil, err
+	}
+	sum, err := fetchAsset(tag, asset+".sha256")
+	if err != nil {
+		return nil, err
+	}
+	want, _, _ := strings.Cut(strings.TrimSpace(string(sum)), " ")
+	got := sha256.Sum256(data)
+	if !strings.EqualFold(want, hex.EncodeToString(got[:])) {
+		return nil, fmt.Errorf("%s does not match its published SHA-256; nothing was installed", asset)
 	}
 	if strings.HasSuffix(asset, ".zip") {
 		return extractFromZip(data, binName)
