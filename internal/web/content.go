@@ -71,7 +71,25 @@ dialog.zoom>button{position:fixed;top:16px;right:16px;z-index:1;width:42px;heigh
   border-radius:50%;background:var(--rail-bg);color:var(--ink);box-shadow:var(--shadow);cursor:pointer}
 dialog.zoom>button:hover{background:var(--active)}
 dialog.zoom>button svg{width:100%;height:100%;display:block}
-@media print{.copy{display:none}}`
+/* stands in for what a doc has but can't be shown */
+.notice{display:inline-flex;align-items:center;gap:.55em;max-width:100%;margin:2px 0;white-space:nowrap;padding:.35em .8em;border:1px dashed var(--accent-soft);
+  border-radius:8px;background:var(--code-bg);color:var(--muted);vertical-align:middle;text-align:left;
+  font:500 13px/1.5 "Vazirmatn",-apple-system,"Segoe UI",Roboto,sans-serif}
+.notice::before{content:"";flex:none;width:18px;height:18px;background:currentColor;
+  -webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat}
+#page .notice code{background:none;padding:0;font-size:12px;font-family:"Vazirmatn","SF Mono",ui-monospace,Menlo,Consolas,monospace;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.notice button{flex:none;border:1px solid var(--border);border-radius:6px;background:var(--paper);color:var(--ink);font:inherit;padding:2px 10px;cursor:pointer}
+.notice button:hover{background:var(--active)}
+#page>.notice,#page>div>.notice{display:flex;width:fit-content;margin:1em 0}
+#page iframe{max-width:100%;border:1px solid var(--border);border-radius:8px}
+#page .mermaid .notice+pre{text-align:left;margin-top:.7em}
+.mermaid svg .notice{font-size:0;gap:0;padding:0;border:none;background:none}
+#page .mermaid svg .notice code{display:none}
+.notice-image{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M180-120q-24 0-42-18t-18-42v-600q0-24 18-42t42-18h600q24 0 42 18t18 42v600q0 24-18 42t-42 18H180Zm43-314 151-151q9-9 21-9t21 9l149 149 150-150q9-9 21-9t21 9l23 23v-217H180v303l43 43Zm-43 254h600v-298l-44-44-150 150q-9 9-21 9t-21-9L395-521 244-370q-9 9-21 9t-21-9l-22-22v212Zm0 0v-298 60-362 600Z'/%3E%3C/svg%3E")}
+.notice-block{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M324-111.5Q251-143 197-197t-85.5-127Q80-397 80-480t31.5-156Q143-709 197-763t127-85.5Q397-880 480-880t156 31.5Q709-817 763-763t85.5 127Q880-563 880-480t-31.5 156Q817-251 763-197t-127 85.5Q563-80 480-80t-156-31.5ZM480-140q61.01 0 117.51-20.5Q654-181 699-220L220-699q-38 46-59 102.17T140-480q0 142.37 98.81 241.19Q337.63-140 480-140Zm259-121q37-45 59-101.49 22-56.5 22-117.51 0-142.38-98.81-241.19T480-820q-60.66 0-116.83 21T261-739l478 478ZM480-480Z'/%3E%3C/svg%3E")}
+.notice-error{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M503.5-289.48q9.5-9.48 9.5-23.5t-9.48-23.52q-9.48-9.5-23.5-9.5t-23.52 9.48q-9.5 9.48-9.5 23.5t9.48 23.52q9.48 9.5 23.5 9.5t23.52-9.48Zm1-152.15q8.5-8.62 8.5-21.37v-193q0-12.75-8.68-21.38-8.67-8.62-21.5-8.62-12.82 0-21.32 8.62-8.5 8.63-8.5 21.38v193q0 12.75 8.68 21.37 8.67 8.63 21.5 8.63 12.82 0 21.32-8.63ZM480.27-80q-82.74 0-155.5-31.5Q252-143 197.5-197.5t-86-127.34Q80-397.68 80-480.5t31.5-155.66Q143-709 197.5-763t127.34-85.5Q397.68-880 480.5-880t155.66 31.5Q709-817 763-763t85.5 127Q880-563 880-480.27q0 82.74-31.5 155.5Q817-252 763-197.68q-54 54.31-127 86Q563-80 480.27-80Zm.23-60Q622-140 721-239.5t99-241Q820-622 721.19-721T480-820q-141 0-240.5 98.81T140-480q0 141 99.5 240.5t241 99.5Zm-.5-340Z'/%3E%3C/svg%3E")}
+.notice-page{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M140-160q-24 0-42-18t-18-42v-520q0-24 18-42t42-18h680q24 0 42 18t18 42v520q0 24-18 42t-42 18H140Zm0-60h680v-436H140v436Z'/%3E%3C/svg%3E")}
+@media print{.copy,.notice button{display:none}}`
 
 // contentJS is the behavior that goes with it, plus the theme list and icons.
 const contentJS = `const THEMES = ["warm","light","dark"];
@@ -85,6 +103,22 @@ const THEME_ICONS = {
 };
 
 const CLOSE_ICON = 'M480-438 270-228q-9 9-21 9t-21-9q-9-9-9-21t9-21l210-210-210-210q-9-9-9-21t9-21q9-9 21-9t21 9l210 210 210-210q9-9 21-9t21 9q9 9 9 21t-9 21L522-480l210 210q9 9 9 21t-9 21q-9 9-21 9t-21-9L480-438Z';
+
+// notice stands in for something that can't be shown: what it is, and which one.
+function notice(kind, text, detail){
+  const n = document.createElement("span");
+  n.className = "notice notice-"+kind; n.dir = "ltr"; n.append(text);
+  if(detail){ const c = document.createElement("code"); c.textContent = detail; n.append(c); }
+  return n;
+}
+// watchImage swaps an image that fails to load for a notice.
+function watchImage(img, name){
+  img.addEventListener("error", ()=>{
+    const n = notice("image", "Image not available", img.alt || name);
+    n.title = name; img.replaceWith(n);
+  }, {once:true});
+  if(img.complete && !img.naturalWidth) img.src = img.src; // failed before this ran: ask again
+}
 
 // decorate prepares a freshly rendered doc: a copy button on each code block, and
 // keyboard focus for whatever enableZoom can open.

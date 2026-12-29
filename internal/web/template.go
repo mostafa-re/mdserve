@@ -633,9 +633,12 @@ async function openFile(relpath, keepScroll, anchor, hit){
   state.failed = md==null;
   if(state.failed){ showFailed(relpath, status); return; }
   store.setItem("mdr-last", relpath);
-  page.innerHTML = marked.parse(md.replace(FENCED, block=>block.replace(/\t/g, TAB)));
+  page.innerHTML = inert(marked.parse(md.replace(FENCED, block=>block.replace(/\t/g, TAB))));
   showDoc(relpath, prevRatio, anchor, hit);
 }
+// frames and meta refreshes act without a script, so the CSP can't stop them; the
+// static build renames them the same way
+const inert = html => html.replace(/<(\/?)iframe\b/gi, "<$1doc-iframe").replace(/<meta\b/gi, "<wbr");
 // showDoc finishes the doc whose HTML is in #page. ratio is where to scroll to,
 // instead of where the reader last left it.
 function showDoc(relpath, ratio, anchor, hit){
@@ -683,12 +686,62 @@ const byFragment = f => document.getElementById(f.slice(1)) || document.getEleme
 const headings = sel => [...page.querySelectorAll(sel)].filter(h=>!h.closest(".footnotes"));
 function headingText(h){
   const c = h.cloneNode(true);
-  c.querySelectorAll("[data-footnote-ref],.katex-mathml").forEach(e=>e.remove());
+  c.querySelectorAll("[data-footnote-ref],.katex-mathml,.notice").forEach(e=>e.remove());
   return c.textContent;
+}
+
+/* content that can't be shown, or must not run, gets a notice in its place */
+const fileName = url => /^data:/i.test(url||"") ? "" : decodePath((url||"").split(/[?#]/)[0].split("/").pop());
+function replaceBlocked(relpath){
+  page.querySelectorAll("script").forEach(s=>{
+    if(/^$|javascript|module/i.test(s.type)) s.replaceWith(notice("block", "Script blocked", s.getAttribute("src")));
+  });
+  page.querySelectorAll("svg").forEach(s=>{ if(!s.childElementCount) s.replaceWith(notice("image", "Empty drawing")); });
+  page.querySelectorAll("embed,object").forEach(o=>{ // an object can hold its own fallback
+    if(!o.childElementCount && !o.textContent.trim()) o.replaceWith(notice("block", "Embedded file blocked", fileName(o.getAttribute("src")||o.getAttribute("data"))));
+  });
+  page.querySelectorAll("doc-iframe").forEach(f=>openFrame(f, relpath));
+}
+// openFrame shows a page from the docs folder in a sandbox, which the live server
+// adds by itself. Another site waits for a click, and so does a PDF in a static
+// build: browsers refuse to show a sandboxed one.
+function openFrame(el, relpath){
+  const src = el.getAttribute("src"), f = document.createElement("iframe");
+  let url = null;
+  try{ url = new URL(src, location.href); }catch(e){}
+  const local = src && url && (STATIC ? url.protocol===location.protocol && url.host===location.host : localURL(src, relpath));
+  if(!src || !url || el.hasAttribute("srcdoc") || !local && !/^https?:$/.test(url.protocol)){
+    el.replaceWith(notice("block", "Embedded page blocked")); return;
+  }
+  for(const a of ["width","height","title","style","allowfullscreen"]) if(el.hasAttribute(a)) f.setAttribute(a, el.getAttribute(a));
+  f.src = local && !STATIC ? fileURL(local.path)+local.hash : url.href;
+  if(local && !(STATIC && /\.pdf$/i.test(url.pathname))){
+    if(STATIC) f.setAttribute("sandbox", "allow-scripts allow-forms allow-popups");
+    el.replaceWith(f); return;
+  }
+  const n = notice("page", local ? "Embedded PDF" : "Embedded page", local ? fileName(src) : url.host);
+  const b = document.createElement("button"); b.type = "button"; b.textContent = "Load"; b.onclick = ()=>n.replaceWith(f);
+  n.append(b); el.replaceWith(n);
+}
+function blockLink(a){
+  if(a.childElementCount) a.removeAttribute("href");
+  else a.replaceWith(notice("block", "Link blocked", a.textContent));
+}
+// KaTeX marks what it can't set with this color, which no doc would pick
+const TEX_ERROR = "#cc0001";
+// HTML pasted between dollars is not a formula; $a<b>c$ is
+const HTML_IN_TEX = /<\/[a-z]+\s*>|<[a-z]{3,}\s[^<>]*=[^<>]*>/i;
+function replaceBadMath(){
+  page.querySelectorAll(".katex-error,.katex").forEach(k=>{
+    const tex = k.matches(".katex-error") ? k.textContent : k.querySelector("annotation")?.textContent || "";
+    if(k.matches(".katex-error") || k.querySelector('[style*="204, 0, 1"]') || HTML_IN_TEX.test(tex))
+      (k.closest(".katex-display")||k).replaceWith(notice("error", "Formula not supported", tex.trim()));
+  });
 }
 
 /* code blocks -> mermaid / highlight, headings, links, math, tables */
 function enhance(relpath){
+  replaceBlocked(relpath);
   tagDir(page);
   const seen={};
   if(!STATIC) headings("h1,h2,h3,h4").forEach(h=>{ // before math rewrites their text
@@ -724,12 +777,17 @@ function enhance(relpath){
         {left:"\\(",right:"\\)",display:false}
       ],
       ignoredTags:["script","noscript","style","textarea","pre","code"],
-      throwOnError:false
+      throwOnError:false, errorColor:TEX_ERROR,
+      trust: c => /^\\(href|url)$/.test(c.command) && /^https?$/.test(c.protocol)
     });
     mathWalk(page, s => s.split(PH).join("$"));
+    replaceBadMath();
   }catch(e){}
   // the static build has already pointed links and images at the right files
-  if(!STATIC) page.querySelectorAll("a[href]").forEach(a=>{
+  if(STATIC) page.querySelectorAll("a[href]").forEach(a=>{ // opened from disk, a good link is file: too
+    if(/^(javascript|data|vbscript):$/.test(a.protocol) || /^\s*file:/i.test(a.getAttribute("href"))) blockLink(a);
+  });
+  else page.querySelectorAll("a[href]").forEach(a=>{
     const href = a.getAttribute("href");
     if(href.startsWith("#")){
       a.onclick = e=>{ e.preventDefault();
@@ -750,17 +808,18 @@ function enhance(relpath){
         // content. URL() sees through the whitespace and case tricks browsers accept.
         let scheme = "";
         try{ scheme = new URL(href, location.href).protocol; }catch(e){}
-        if(/^(javascript:|data:|vbscript:|file:|)$/.test(scheme)) a.removeAttribute("href");
+        if(/^(javascript:|data:|vbscript:|file:|)$/.test(scheme)){ blockLink(a); return; }
       }
       a.target="_blank"; a.rel="noopener noreferrer";
     }
   });
   // Resolve images with the same URL rules as links, including root-relative
   // paths and encoded filenames. Remote and data URLs stay untouched.
-  if(!STATIC) page.querySelectorAll("img[src]").forEach(img=>{
+  page.querySelectorAll("img").forEach(img=>{
     const src=img.getAttribute("src");
-    const local = src && !src.startsWith("#") && localURL(src, relpath);
+    const local = !STATIC && src && !src.startsWith("#") && localURL(src, relpath);
     if(local) img.setAttribute("src", fileURL(local.path)+local.hash);
+    watchImage(img, fileName(src));
   });
   page.querySelectorAll("table").forEach(t=>{
     if(t.parentElement && t.parentElement.classList.contains("table-wrap")) return;
@@ -770,16 +829,27 @@ function enhance(relpath){
   decorate(page);
 }
 // diagrams have their colors baked in, so a theme change draws them again
-function drawDiagrams(){
+async function drawDiagrams(){
   const nodes = [...page.querySelectorAll(".mermaid")].filter(n=>n.source);
   if(!nodes.length) return;
+  const turn = state.drawing = {};
   nodes.forEach(n=>{ n.removeAttribute("data-processed"); n.textContent = n.source; });
   try{
     mermaid.initialize({startOnLoad:false, securityLevel:"antiscript",
       theme:mermaidTheme(state.theme),
       fontFamily:'-apple-system,Segoe UI,Roboto,sans-serif'});
-    mermaid.run({nodes});
+    await mermaid.run({nodes, suppressErrors:true});
   }catch(e){ console.warn("mermaid", e); }
+  if(turn!==state.drawing) return; // drawing again already, in another theme
+  nodes.forEach(n=>{
+    if(n.querySelector("svg") && !n.querySelector(".error-icon")){
+      n.querySelectorAll("img").forEach(img=>watchImage(img, fileName(img.getAttribute("src"))));
+      return;
+    }
+    const pre = document.createElement("pre");
+    pre.appendChild(document.createElement("code")).textContent = n.source;
+    n.replaceChildren(notice("error", "Diagram has a syntax error"), pre);
+  });
 }
 const slug = t => t.toLowerCase().trim()
   .replace(/[^\p{L}\p{N}\s_-]/gu,"").replace(/\s+/g,"-").replace(/-+/g,"-").replace(/^-+|-+$/g,"") || "section";
@@ -889,7 +959,7 @@ function runFind(q){
       if(!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
       const p=n.parentNode; if(!p || p.nodeType!==1) return NodeFilter.FILTER_REJECT;
       if(p.tagName==="MARK") return NodeFilter.FILTER_REJECT;
-      if(p.closest(".mermaid,.katex,script,style")) return NodeFilter.FILTER_REJECT;
+      if(p.closest(".mermaid,.katex,.notice,script,style")) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     }});
   const nodes=[]; let n; while(n=walker.nextNode()) nodes.push(n);

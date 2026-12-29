@@ -485,7 +485,7 @@ func (s *Server) BuildStatic(outDir string) error {
 		}
 		depth := strings.Count(rel, "/")
 		root := strings.Repeat("../", depth)
-		body := s.rewriteLinks(string(markdown.Render(raw)), rel, tree)
+		body := s.rewriteLinks(inert(string(markdown.Render(raw))), rel, tree)
 		texts[rel] = plainText(body)
 		page := s.fillPage(false, jsonString(rel), root, title+" — "+name, name, body, libsFor(body))
 		outPath := filepath.Join(outDir, filepath.FromSlash(rel)+".html")
@@ -513,6 +513,19 @@ func (s *Server) BuildStatic(outDir string) error {
 		return err
 	}
 	return s.writeIndex(outDir, tree)
+}
+
+var (
+	reFrame = regexp.MustCompile(`(?i)<(/?)iframe\b`)
+	reMeta  = regexp.MustCompile(`(?i)<meta\b`)
+)
+
+// inert renames the tags that act without a script, which the CSP can't stop: a
+// frame loads a page, and a meta refresh leaves this one. The reader does the same
+// for a live doc, and opens the frames it can sandbox (openFrame in internal/web).
+func inert(body string) string {
+	// <wbr> shows nothing and, like <meta>, takes no closing tag
+	return reMeta.ReplaceAllString(reFrame.ReplaceAllString(body, "<${1}doc-iframe"), "<wbr")
 }
 
 // libsFor lists the scripts a static page needs, so that a plain one doesn't

@@ -311,3 +311,25 @@ func TestServesBuiltSite(t *testing.T) {
 		}
 	}
 }
+
+// A page in a frame would run its scripts as the site itself, and a meta refresh
+// would send the reader elsewhere, both without a click. They are published
+// inert; the reader opens the frames it can sandbox.
+func TestBuildFramesInert(t *testing.T) {
+	srv, dir := newTestServer(t)
+	mustWrite(t, filepath.Join(dir, "evil.html"), "<script>parent.x=1</script>")
+	mustWrite(t, filepath.Join(dir, "sub", "f.md"), "# F\n\n<iframe src=\"/evil.html\"></iframe>\n\n<IFRAME\nsrc=evil.html></IFRAME>\n\nin <iframe srcdoc=\"x\"></iframe> text\n\n`<iframe>`\n\n<meta http-equiv=refresh content=\"0;url=//evil.example\">\n\nlast words\n")
+	out := t.TempDir()
+	if err := srv.BuildStatic(out); err != nil {
+		t.Fatal(err)
+	}
+	page := read(t, out, "sub", "f.md.html")
+	if m := regexp.MustCompile(`(?i)<iframe\b[^>]*>|<meta http-equiv=.?refresh[^>]*>`).FindString(page); m != "" {
+		t.Errorf("live in the page: %s", m)
+	}
+	for _, want := range []string{`<doc-iframe src="../evil.html"></doc-iframe>`, `<doc-iframe srcdoc="x">`, "<code>&lt;iframe&gt;</code>", "<wbr http-equiv="} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page missing %s", want)
+		}
+	}
+}
