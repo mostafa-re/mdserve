@@ -31,7 +31,17 @@ func (r *renderer) inline(s string) string {
 	i := 0
 	for i < len(s) {
 		c := s[i]
+		if c == '$' || c == '\\' {
+			if n := mathSpan(s[i:]); n > 0 {
+				emit(escapeText(s[i : i+n]))
+				i += n
+				continue
+			}
+		}
 		switch {
+		case strings.HasPrefix(s[i:], `\$`):
+			emit("<span>$</span>") // on its own, so KaTeX can't pair it with another
+			i += 2
 		case c == '\\' && i+1 < len(s) && isASCIIPunct(s[i+1]):
 			emit(escapeText(string(s[i+1])))
 			i += 2
