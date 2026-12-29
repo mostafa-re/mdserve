@@ -1,0 +1,11 @@
+{
+  "name": "mdserve-web-bundle",
+  "private": true,
+  "description": "Pins the front-end libraries embedded from assets/. After changing a version run `make vendor`, which copies the files from npm. Nothing here is needed to build mdserve.",
+  "dependencies": {
+    "@highlightjs/cdn-assets": "11.9.0",
+    "katex": "0.19.4",
+    "marked": "12.0.2",
+    "mermaid": "10.9.8"
+  }
+}
