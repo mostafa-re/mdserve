@@ -69,3 +69,16 @@ func TestUpdateVerifiesChecksum(t *testing.T) {
 		})
 	}
 }
+
+// Homebrew owns the files it installs, so updating has to go through it.
+func TestUpdateCommand(t *testing.T) {
+	for exe, want := range map[string]string{
+		"/opt/homebrew/Cellar/mdserve/0.9.0/bin/mdserve":              "brew upgrade mdserve",
+		"/home/linuxbrew/.linuxbrew/Cellar/mdserve/0.9.0/bin/mdserve": "brew upgrade mdserve",
+		"/Users/me/.local/bin/mdserve":                                "mdserve update",
+	} {
+		if got := updateCommand(exe); got != want {
+			t.Errorf("updateCommand(%s) = %q, want %q", exe, got, want)
+		}
+	}
+}

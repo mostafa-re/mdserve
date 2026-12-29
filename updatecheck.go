@@ -41,7 +41,8 @@ func updateIndicator(enabled bool) string {
 	// Only a strictly-newer release is an update — never suggest a downgrade when
 	// this build is ahead of the latest published release.
 	if isNewer(latest, cur) {
-		return ansi.Paint("33", "● update available: "+latest+" — run: mdserve update")
+		exe, _ := executable()
+		return ansi.Paint("33", "● update available: "+latest+" — run: "+updateCommand(exe))
 	}
 	return ansi.Paint("32", "● latest")
 }

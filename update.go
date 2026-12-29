@@ -29,6 +29,14 @@ func runUpdate(args []string) {
 			check = true
 		}
 	}
+	exe, err := executable()
+	if err != nil {
+		fatal(err)
+	}
+	how := updateCommand(exe)
+	if how != selfUpdate && !check {
+		fatal(fmt.Errorf("Homebrew installed this copy — run `%s`", how))
+	}
 	cur := versionString()
 	latest, err := latestTag()
 	if err != nil {
@@ -41,17 +49,41 @@ func runUpdate(args []string) {
 		return
 	}
 	if check {
-		fmt.Printf("mdserve: update available — run `mdserve update`\n")
+		fmt.Printf("mdserve: update available — run `%s`\n", how)
 		return
 	}
 	bin, err := downloadReleaseBinary(latest)
 	if err != nil {
 		fatal(fmt.Errorf("downloading %s: %w", latest, err))
 	}
-	if err := replaceExecutable(bin); err != nil {
+	if err := replaceExecutable(exe, bin); err != nil {
 		fatal(fmt.Errorf("installing update: %w", err))
 	}
 	fmt.Printf("mdserve: updated %s → %s\n", cur, latest)
+}
+
+const selfUpdate = "mdserve update"
+
+// updateCommand returns the command that updates the binary at exe. Homebrew
+// tracks the files it installs, so replacing one behind its back would leave it
+// reporting the wrong version.
+func updateCommand(exe string) string {
+	if strings.Contains(filepath.ToSlash(exe), "/Cellar/") {
+		return "brew upgrade mdserve"
+	}
+	return selfUpdate
+}
+
+// executable returns the path of the running binary with symlinks resolved.
+func executable() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	return exe, nil
 }
 
 const updateUA = "mdserve-selfupdate"
@@ -192,18 +224,11 @@ func extractFromZip(data []byte, name string) ([]byte, error) {
 	return nil, fmt.Errorf("%s not found in archive", name)
 }
 
-// replaceExecutable swaps the running binary for newBin. It writes a temp file in
+// replaceExecutable swaps the running binary, exe, for newBin. It writes a temp file in
 // the same directory (so the rename is atomic on the same filesystem) and renames
 // it over the current executable. On Windows the running file can't be
 // overwritten, so it is moved aside to <exe>.old first.
-func replaceExecutable(newBin []byte) error {
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = resolved
-	}
+func replaceExecutable(exe string, newBin []byte) error {
 	dir := filepath.Dir(exe)
 	tmp, err := os.CreateTemp(dir, ".mdserve-update-*")
 	if err != nil {
